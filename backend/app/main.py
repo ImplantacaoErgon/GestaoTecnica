@@ -311,12 +311,12 @@ SELECT a.*, e.numero AS etapa_numero, e.nome AS etapa_nome,
        -- Atrasada: fim previsto já venceu (sem concluir/cancelar), OU a atividade
        -- nem começou e o início previsto já passou (atraso mais cedo no
        -- cronograma, que antes da 29ª rodada não aparecia até o fim também vencer).
-       (a.status NOT IN ('Concluída','Concluída com atraso','Concluída com esforço maior',
-                          'Concluída com atraso e esforço maior','Cancelada')
-        AND (
-          (a.dtfim_prev IS NOT NULL AND a.dtfim_prev < CURRENT_DATE)
-          OR (a.status = 'Não iniciada' AND a.dtini_prev IS NOT NULL AND a.dtini_prev < CURRENT_DATE)
-        )) AS atrasada,
+       -- 178ª rodada (migração 038): atividade PAI (com subatividades) não usa
+       -- as próprias datas — é atrasada se alguma folha descendente estiver
+       -- (ver atividade_atrasada() no banco). tem_filhas deixa o front-end
+       -- tirar os pais das contagens (o pai não soma com as filhas).
+       atividade_tem_filhas(a.id) AS tem_filhas,
+       atividade_atrasada(a.id) AS atrasada,
        -- Alerta antecipado de esforço: atividade ainda em andamento (não fechou em
        -- 100%) cujas horas já realizadas já ultrapassaram as horas previstas — sinal
        -- diferente de "atrasada" (que é sobre data), útil pro gerente perceber o
@@ -1887,12 +1887,9 @@ def create_app():
                 f"a.dtini_prev <= {db.q(args['periodo_fim'])} AND a.dtfim_prev >= {db.q(args['periodo_inicio'])}"
             )
         if args.get("atrasadas") == "true":
-            where.append(
-                "a.status NOT IN ('Concluída','Concluída com atraso','Concluída com esforço maior',"
-                "'Concluída com atraso e esforço maior','Cancelada') AND ("
-                "(a.dtfim_prev IS NOT NULL AND a.dtfim_prev < CURRENT_DATE) OR "
-                "(a.status = 'Não iniciada' AND a.dtini_prev IS NOT NULL AND a.dtini_prev < CURRENT_DATE))"
-            )
+            # 178ª rodada — mesma regra da coluna `atrasada` de ATIVIDADE_SELECT
+            # (pai atrasado = alguma filha atrasada, ver migração 038).
+            where.append("atividade_atrasada(a.id)")
         if args.get("criticas") == "true":
             where.append("a.cpm_critica = TRUE")
         sql = ATIVIDADE_SELECT

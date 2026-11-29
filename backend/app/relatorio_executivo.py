@@ -457,18 +457,11 @@ def coletar_dados_projeto(projeto_id):
                (SELECT string_agg(r.nome, ', ' ORDER BY r.nome)
                 FROM atividade_recurso ar JOIN recursos r ON r.id = ar.recurso_id
                 WHERE ar.atividade_id = a.id) AS responsaveis_nomes,
-               (a.status NOT IN ('Concluída','Concluída com atraso','Concluída com esforço maior',
-                                 'Concluída com atraso e esforço maior','Cancelada')
-                AND (
-                  (a.dtfim_prev IS NOT NULL AND a.dtfim_prev < CURRENT_DATE)
-                  OR (a.status = 'Não iniciada' AND a.dtini_prev IS NOT NULL AND a.dtini_prev < CURRENT_DATE)
-                )) AS atrasada,
-               CASE
-                 WHEN a.status = 'Não iniciada' AND a.dtini_prev IS NOT NULL AND a.dtini_prev < CURRENT_DATE
-                      AND (a.dtfim_prev IS NULL OR a.dtfim_prev >= CURRENT_DATE)
-                   THEN CURRENT_DATE - a.dtini_prev
-                 ELSE CURRENT_DATE - a.dtfim_prev
-               END AS dias_atraso
+               -- 178ª rodada (migração 038): pai = derivado das filhas (atrasado se
+               -- alguma folha descendente estiver; dias = maior atraso entre elas).
+               atividade_tem_filhas(a.id) AS tem_filhas,
+               atividade_atrasada(a.id) AS atrasada,
+               atividade_dias_atraso(a.id) AS dias_atraso
         FROM atividades a
         -- LEFT JOIN (migração 026) — frente_trabalho_id pode ser NULL agora; um INNER
         -- JOIN excluiria essas atividades do Relatório Executivo sem nenhum aviso.
@@ -476,7 +469,12 @@ def coletar_dados_projeto(projeto_id):
         WHERE a.projeto_id = {db.q(projeto_id)}
     """)
     by_id = {a["id"]: a for a in atividades}
-    total = len(atividades)
+    # 178ª rodada — pedido do usuário: "as atividades pais não devem ser computadas
+    # somadas às suas atividades filhas". Todas as contagens (KPIs, atrasadas, resumo
+    # por frente) usam só as FOLHAS; o pai continua em `atividades`/`by_id` (Atividades
+    # master, projeção de datas), mas o status/atraso dele já vem derivado das filhas.
+    folhas = [a for a in atividades if not a.get("tem_filhas")]
+    total = len(folhas)
 
     excecoes = db.fetch_all(f"SELECT data FROM calendario_util WHERE projeto_id = {db.q(projeto_id)} AND util = FALSE")
     non_working = {_parse_data(e["data"]) for e in excecoes}
@@ -484,14 +482,14 @@ def coletar_dados_projeto(projeto_id):
     hoje = date.today()
 
     # ---------------- KPIs gerais ----------------
-    concluidas = sum(1 for a in atividades if a["status"] in STATUS_FAMILIA_CONCLUIDA)
-    em_andamento = sum(1 for a in atividades if a["status"] == "Em andamento")
-    bloqueadas = sum(1 for a in atividades if a["status"] == "Bloqueada")
-    canceladas = sum(1 for a in atividades if a["status"] == "Cancelada")
+    concluidas = sum(1 for a in folhas if a["status"] in STATUS_FAMILIA_CONCLUIDA)
+    em_andamento = sum(1 for a in folhas if a["status"] == "Em andamento")
+    bloqueadas = sum(1 for a in folhas if a["status"] == "Bloqueada")
+    canceladas = sum(1 for a in folhas if a["status"] == "Cancelada")
     atrasadas_todas = sorted(
-        [a for a in atividades if a["atrasada"]], key=lambda a: -(a["dias_atraso"] or 0)
+        [a for a in folhas if a["atrasada"]], key=lambda a: -(a["dias_atraso"] or 0)
     )
-    criticas = sum(1 for a in atividades if a.get("cpm_critica"))
+    criticas = sum(1 for a in folhas if a.get("cpm_critica"))
 
     kpis = {
         "total_atividades": total,
@@ -519,7 +517,7 @@ def coletar_dados_projeto(projeto_id):
     # existente) entram num grupo próprio, em vez de quebrar o sorted() abaixo
     # (comparar None com str dá erro) ou desaparecer silenciosamente do resumo.
     por_frente = {}
-    for a in atividades:
+    for a in folhas:
         f = por_frente.setdefault(a["frente_nome"] or "Sem frente de trabalho",
                                    {"total": 0, "concluidas": 0, "em_andamento": 0, "atrasadas": 0})
         f["total"] += 1

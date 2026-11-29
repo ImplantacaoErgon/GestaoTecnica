@@ -1252,6 +1252,148 @@ CREATE INDEX idx_cronograma_versoes_projeto ON cronograma_versoes (projeto_id, n
 COMMENT ON TABLE cronograma_versoes IS 'Fotos completas do cronograma, geradas só sob ação explícita do usuário (botão "Gerar versão"). Nunca criadas automaticamente por CRUD de atividades/marcos.';
 
 -- ============================================================================
+-- Atividade PAI derivada das FILHAS (migração 038 / 178ª rodada)
+-- ============================================================================
+CREATE OR REPLACE FUNCTION atividade_atrasada_propria(
+  p_status status_atividade_enum, p_dtini_prev date, p_dtfim_prev date
+) RETURNS boolean LANGUAGE sql STABLE AS $$
+  SELECT p_status NOT IN ('Concluída','Concluída com atraso','Concluída com esforço maior',
+                          'Concluída com atraso e esforço maior','Cancelada')
+     AND (
+       (p_dtfim_prev IS NOT NULL AND p_dtfim_prev < CURRENT_DATE)
+       OR (p_status = 'Não iniciada' AND p_dtini_prev IS NOT NULL AND p_dtini_prev < CURRENT_DATE)
+     )
+$$;
+
+CREATE OR REPLACE FUNCTION atividade_dias_atraso_propria(
+  p_status status_atividade_enum, p_dtini_prev date, p_dtfim_prev date
+) RETURNS integer LANGUAGE sql STABLE AS $$
+  SELECT CASE
+    WHEN p_status = 'Não iniciada' AND p_dtini_prev IS NOT NULL AND p_dtini_prev < CURRENT_DATE
+         AND (p_dtfim_prev IS NULL OR p_dtfim_prev >= CURRENT_DATE)
+      THEN CURRENT_DATE - p_dtini_prev
+    ELSE CURRENT_DATE - p_dtfim_prev
+  END
+$$;
+
+CREATE OR REPLACE FUNCTION atividade_tem_filhas(p_id uuid) RETURNS boolean LANGUAGE sql STABLE AS $$
+  SELECT EXISTS (SELECT 1 FROM atividades c WHERE c.atividade_pai_id = p_id)
+$$;
+
+-- Folhas da subárvore de p_id (a própria atividade, se ela não tem filhas).
+-- Limite de 50 níveis só como proteção contra um ciclo acidental em
+-- atividade_pai_id (não existe hoje, mas um ciclo faria o WITH RECURSIVE
+-- rodar pra sempre).
+CREATE OR REPLACE FUNCTION atividade_folhas(p_id uuid) RETURNS SETOF atividades LANGUAGE sql STABLE AS $$
+  WITH RECURSIVE arv(id, nivel) AS (
+    SELECT p_id, 0
+    UNION ALL
+    SELECT c.id, arv.nivel + 1 FROM atividades c JOIN arv ON c.atividade_pai_id = arv.id
+    WHERE arv.nivel < 50
+  )
+  SELECT a.* FROM atividades a JOIN arv ON arv.id = a.id
+  WHERE NOT EXISTS (SELECT 1 FROM atividades x WHERE x.atividade_pai_id = a.id)
+$$;
+
+-- Atraso "efetivo": folha usa a regra própria; pai é atrasado se alguma
+-- folha descendente estiver atrasada (a data do próprio pai não conta).
+CREATE OR REPLACE FUNCTION atividade_atrasada(p_id uuid) RETURNS boolean LANGUAGE sql STABLE AS $$
+  SELECT COALESCE(bool_or(atividade_atrasada_propria(f.status, f.dtini_prev, f.dtfim_prev)), false)
+  FROM atividade_folhas(p_id) f
+  WHERE NOT EXISTS (SELECT 1 FROM atividades s WHERE s.id = p_id AND s.status = 'Cancelada')
+$$;
+
+CREATE OR REPLACE FUNCTION atividade_dias_atraso(p_id uuid) RETURNS integer LANGUAGE sql STABLE AS $$
+  SELECT max(atividade_dias_atraso_propria(f.status, f.dtini_prev, f.dtfim_prev))
+           FILTER (WHERE atividade_atrasada_propria(f.status, f.dtini_prev, f.dtfim_prev))
+  FROM atividade_folhas(p_id) f
+$$;
+
+-- ---------------------------------------------------------------- rollup do pai
+CREATE OR REPLACE FUNCTION recalcular_atividade_pai(p_pai uuid) RETURNS void LANGUAGE plpgsql AS $$
+DECLARE
+  p atividades%ROWTYPE;
+  v_total int; v_concl int; v_canc int; v_iniciadas int;
+  v_fim date; v_ini date; v_pct numeric;
+  v_status status_atividade_enum; v_novo_ini date;
+  v_atrasada boolean; v_esforco boolean;
+  familia CONSTANT status_atividade_enum[] := ARRAY['Concluída','Concluída com atraso',
+    'Concluída com esforço maior','Concluída com atraso e esforço maior']::status_atividade_enum[];
+BEGIN
+  IF p_pai IS NULL THEN RETURN; END IF;
+  SELECT * INTO p FROM atividades WHERE id = p_pai;
+  IF NOT FOUND OR p.status = 'Cancelada' THEN RETURN; END IF;
+
+  SELECT count(*),
+         count(*) FILTER (WHERE status = ANY(familia)),
+         count(*) FILTER (WHERE status = 'Cancelada'),
+         count(*) FILTER (WHERE status <> 'Cancelada'
+                            AND (status <> 'Não iniciada' OR percentual_concluido > 0 OR dtini_real IS NOT NULL)),
+         max(dtfim_real) FILTER (WHERE status = ANY(familia)),
+         min(dtini_real) FILTER (WHERE status <> 'Cancelada'),
+         avg(percentual_concluido) FILTER (WHERE status <> 'Cancelada')
+    INTO v_total, v_concl, v_canc, v_iniciadas, v_fim, v_ini, v_pct
+  FROM atividades WHERE atividade_pai_id = p_pai;
+
+  IF v_total = 0 THEN RETURN; END IF;  -- não é (mais) pai: nada a derivar
+
+  IF v_concl > 0 AND v_concl + v_canc = v_total THEN
+    -- Todas as filhas concluídas -> conclui o pai com o Fim Real da filha mais recente.
+    v_atrasada := p.dtfim_prev IS NOT NULL AND v_fim IS NOT NULL AND v_fim > p.dtfim_prev;
+    v_esforco  := p.prazo_horas IS NOT NULL AND p.horas_realizadas IS NOT NULL
+                  AND p.horas_realizadas > p.prazo_horas;
+    v_status := CASE
+      WHEN v_fim IS NULL THEN 'Concluída'
+      WHEN v_atrasada AND v_esforco THEN 'Concluída com atraso e esforço maior'
+      WHEN v_atrasada THEN 'Concluída com atraso'
+      WHEN v_esforco THEN 'Concluída com esforço maior'
+      ELSE 'Concluída' END;
+    v_novo_ini := COALESCE(p.dtini_real, v_ini);
+    IF v_novo_ini IS NOT NULL AND v_fim IS NOT NULL AND v_novo_ini > v_fim THEN
+      v_novo_ini := LEAST(COALESCE(v_ini, v_fim), v_fim);  -- respeita CHECK dtfim_real >= dtini_real
+    END IF;
+    IF p.status IS DISTINCT FROM v_status OR p.percentual_concluido IS DISTINCT FROM 100
+       OR p.dtfim_real IS DISTINCT FROM v_fim OR p.dtini_real IS DISTINCT FROM v_novo_ini THEN
+      UPDATE atividades
+         SET status = v_status, percentual_concluido = 100, dtfim_real = v_fim, dtini_real = v_novo_ini
+       WHERE id = p_pai;
+    END IF;
+  ELSIF p.status = ANY(familia) THEN
+    -- Pai estava concluído mas nem todas as filhas estão mais -> reabre.
+    UPDATE atividades
+       SET status = CASE WHEN v_iniciadas > 0 THEN 'Em andamento' ELSE 'Não iniciada' END::status_atividade_enum,
+           percentual_concluido = LEAST(99, round(COALESCE(v_pct, 0)))::smallint,
+           dtfim_real = NULL
+     WHERE id = p_pai;
+  END IF;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION trg_fn_rollup_atividade_pai() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP IN ('INSERT', 'UPDATE') THEN
+    PERFORM recalcular_atividade_pai(NEW.atividade_pai_id);
+  END IF;
+  IF TG_OP = 'DELETE' OR (TG_OP = 'UPDATE' AND OLD.atividade_pai_id IS DISTINCT FROM NEW.atividade_pai_id) THEN
+    PERFORM recalcular_atividade_pai(OLD.atividade_pai_id);
+  END IF;
+  -- Edição direta de um PAI (status/percentual/datas reais): volta a valer o
+  -- que as filhas dizem, se houver contradição (ex.: pai marcado Concluída à
+  -- mão com filha ainda em aberto).
+  IF TG_OP = 'UPDATE' THEN
+    PERFORM recalcular_atividade_pai(NEW.id);
+  END IF;
+  RETURN NULL;
+END;
+$$;
+
+CREATE TRIGGER trg_atividades_rollup_pai
+  AFTER INSERT OR DELETE OR UPDATE OF status, percentual_concluido, dtini_real, dtfim_real, atividade_pai_id
+  ON atividades
+  FOR EACH ROW EXECUTE FUNCTION trg_fn_rollup_atividade_pai();
+
+
+-- ============================================================================
 -- Views de apoio a relatórios
 -- ============================================================================
 
@@ -1260,25 +1402,14 @@ SELECT a.*, e.numero AS etapa_numero, e.nome AS etapa_nome, f.nome AS frente_nom
        (SELECT string_agg(r.nome, ', ' ORDER BY r.nome)
         FROM atividade_recurso ar JOIN recursos r ON r.id = ar.recurso_id
         WHERE ar.atividade_id = a.id) AS responsaveis_nomes,
-       -- "Não iniciada" cujo início previsto já passou também é atraso, só que
-       -- mais cedo no cronograma — nesse caso conta os dias a partir do início
-       -- previsto (não do fim, que ainda pode nem ter vencido) — ver 29ª rodada.
-       CASE
-         WHEN a.status = 'Não iniciada' AND a.dtini_prev IS NOT NULL AND a.dtini_prev < CURRENT_DATE
-              AND (a.dtfim_prev IS NULL OR a.dtfim_prev >= CURRENT_DATE)
-           THEN CURRENT_DATE - a.dtini_prev
-         ELSE CURRENT_DATE - a.dtfim_prev
-       END AS dias_atraso
+       atividade_dias_atraso_propria(a.status, a.dtini_prev, a.dtfim_prev) AS dias_atraso
 FROM atividades a
 JOIN etapas e ON e.id = a.etapa_id
 JOIN frentes_trabalho f ON f.id = a.frente_trabalho_id
-WHERE a.status NOT IN ('Concluída','Concluída com atraso','Concluída com esforço maior',
-                        'Concluída com atraso e esforço maior','Cancelada')
-  AND (
-    (a.dtfim_prev IS NOT NULL AND a.dtfim_prev < CURRENT_DATE)
-    OR (a.status = 'Não iniciada' AND a.dtini_prev IS NOT NULL AND a.dtini_prev < CURRENT_DATE)
-  );
-COMMENT ON VIEW vw_atividades_atrasadas IS 'Atividades não concluídas/canceladas cujo fim previsto já passou, ou que nem começaram e já deveriam ter começado (início previsto no passado).';
+WHERE atividade_atrasada_propria(a.status, a.dtini_prev, a.dtfim_prev)
+  AND NOT EXISTS (SELECT 1 FROM atividades c WHERE c.atividade_pai_id = a.id);
+COMMENT ON VIEW vw_atividades_atrasadas IS 'Atividades-FOLHA (sem subatividades) não concluídas/canceladas cujo fim previsto já passou, ou que nem começaram e já deveriam ter começado. Pais ficam de fora: o atraso do pai é o das filhas (migração 038).';
+
 
 CREATE VIEW vw_caminho_critico AS
 SELECT a.*, e.numero AS etapa_numero, e.nome AS etapa_nome, f.nome AS frente_nome,
@@ -1295,18 +1426,12 @@ COMMENT ON VIEW vw_caminho_critico IS 'Última foto do caminho crítico calculad
 CREATE VIEW vw_resumo_frente AS
 SELECT f.projeto_id, f.id AS frente_trabalho_id, f.nome AS frente_nome,
        count(a.id) AS total_atividades,
-       count(*) FILTER (WHERE a.status IN ('Concluída','Concluída com atraso','Concluída com esforço maior',
-                                            'Concluída com atraso e esforço maior')) AS concluidas,
-       count(*) FILTER (WHERE a.status = 'Em andamento') AS em_andamento,
-       count(*) FILTER (WHERE a.status = 'Não iniciada') AS nao_iniciadas,
-       count(*) FILTER (
-         WHERE a.status NOT IN ('Concluída','Concluída com atraso','Concluída com esforço maior',
-                                 'Concluída com atraso e esforço maior','Cancelada')
-           AND (
-             (a.dtfim_prev IS NOT NULL AND a.dtfim_prev < CURRENT_DATE)
-             OR (a.status = 'Não iniciada' AND a.dtini_prev IS NOT NULL AND a.dtini_prev < CURRENT_DATE)
-           )
-       ) AS atrasadas
+       count(a.id) FILTER (WHERE a.status IN ('Concluída','Concluída com atraso','Concluída com esforço maior',
+                                               'Concluída com atraso e esforço maior')) AS concluidas,
+       count(a.id) FILTER (WHERE a.status = 'Em andamento') AS em_andamento,
+       count(a.id) FILTER (WHERE a.status = 'Não iniciada') AS nao_iniciadas,
+       count(a.id) FILTER (WHERE atividade_atrasada_propria(a.status, a.dtini_prev, a.dtfim_prev)) AS atrasadas
 FROM frentes_trabalho f
 LEFT JOIN atividades a ON a.frente_trabalho_id = f.id
+                      AND NOT EXISTS (SELECT 1 FROM atividades c WHERE c.atividade_pai_id = a.id)
 GROUP BY f.projeto_id, f.id, f.nome;

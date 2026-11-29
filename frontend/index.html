@@ -4622,14 +4622,16 @@ function _construirLinhasCronograma(list){
     const comData = g.itens.filter(a=>a.dtini_prev && a.dtfim_prev);
     const dtini_prev = comData.length ? comData.reduce((m,a)=>a.dtini_prev<m?a.dtini_prev:m, comData[0].dtini_prev) : null;
     const dtfim_prev = comData.length ? comData.reduce((m,a)=>a.dtfim_prev>m?a.dtfim_prev:m, comData[0].dtfim_prev) : null;
-    const concluidas = g.itens.filter(a=>STATUS_FAMILIA_CONCLUIDA.includes(a.status)).length;
+    // 178ª rodada: contagem do grupo só com as folhas (o pai não soma com as filhas)
+    const folhasGrupo = atividadesFolha(g.itens);
+    const concluidas = folhasGrupo.filter(a=>STATUS_FAMILIA_CONCLUIDA.includes(a.status)).length;
     const colapsado = GANTT_GRUPOS_COLAPSADOS.has(g.chave);
     linhas.push({
       // `itens` (64ª rodada) guarda as atividades do grupo — usado por
       // _rollupEfetivo() pra recalcular a barra-resumo (macro) em tempo real
       // conforme o usuário edita datas na grade, sem esperar salvar.
       tipo: "grupo", chave: g.chave, nome: g.frente_nome, etapa_nome: g.etapa_nome,
-      dtini_prev, dtfim_prev, total: g.itens.length, concluidas, colapsado, itens: g.itens,
+      dtini_prev, dtfim_prev, total: folhasGrupo.length, concluidas, colapsado, itens: g.itens,
     });
     if(!colapsado) g.itens.forEach(a => linhas.push({tipo:"atividade", a}));
   });
@@ -5857,12 +5859,31 @@ function _ganttRedesenharBarras(){
 // precisam mostrar EXATAMENTE o mesmo número de "Aderência ao prazo" etc,
 // então o cálculo vive num só lugar em vez de duplicado (e arriscar
 // divergir se um dia só um dos dois for ajustado).
+// 178ª rodada — pedido do usuário: "as atividades pais não devem ser computadas
+// somadas às suas atividades filhas. O atraso do pai é correspondente ao atraso
+// das filhas." Toda contagem de progresso/atraso usa só as FOLHAS (atividades sem
+// subatividades). O status/atraso do pai já vem derivado das filhas pelo banco
+// (migração 038: trigger de rollup + atividade_atrasada()). Os pais são
+// identificados pelo próprio atividade_pai_id da lista (além de a.tem_filhas),
+// pra funcionar mesmo numa lista filtrada.
+function _idsAtividadesPai(lista){
+  const ids = new Set();
+  (lista||[]).forEach(a=>{ if(a.atividade_pai_id) ids.add(a.atividade_pai_id); });
+  return ids;
+}
+function atividadesFolha(lista){
+  lista = lista || ATIVIDADES;
+  const pais = _idsAtividadesPai(ATIVIDADES);
+  return lista.filter(a=>!a.tem_filhas && !pais.has(a.id));
+}
+
 function calcularKpisCronograma(){
-  const total = ATIVIDADES.length;
-  const concluidas = ATIVIDADES.filter(a=>STATUS_FAMILIA_CONCLUIDA.includes(a.status)).length;
-  const atrasadas = ATIVIDADES.filter(a=>a.atrasada).length;
-  const emAndamento = ATIVIDADES.filter(a=>a.status==="Em andamento").length;
-  const criticas = ATIVIDADES.filter(a=>a.cpm_critica).length;
+  const FOLHAS = atividadesFolha();
+  const total = FOLHAS.length;
+  const concluidas = FOLHAS.filter(a=>STATUS_FAMILIA_CONCLUIDA.includes(a.status)).length;
+  const atrasadas = FOLHAS.filter(a=>a.atrasada).length;
+  const emAndamento = FOLHAS.filter(a=>a.status==="Em andamento").length;
+  const criticas = FOLHAS.filter(a=>a.cpm_critica).length;
   const pctConcluida = total?Math.round(100*concluidas/total):0;
 
   // "Deveria estar concluído hoje" (48ª rodada): % PLANEJADO pro dia de hoje,
@@ -5875,7 +5896,7 @@ function calcularKpisCronograma(){
   // É uma leitura simples, por contagem (não ponderada por horas/duração) —
   // combina com o jeito que "Concluídas" já é calculado nesta tela.
   const hojeISO = toISO(new Date());
-  const deveriaConcluidas = ATIVIDADES.filter(a=>a.dtfim_prev && a.dtfim_prev <= hojeISO).length;
+  const deveriaConcluidas = FOLHAS.filter(a=>a.dtfim_prev && a.dtfim_prev <= hojeISO).length;
   const pctDeveria = total?Math.round(100*deveriaConcluidas/total):0;
   const diffPP = pctConcluida - pctDeveria; // pontos percentuais: negativo = atrasado em relação ao plano
   return {total, concluidas, atrasadas, emAndamento, criticas, pctConcluida, deveriaConcluidas, pctDeveria, diffPP, hojeISO};
@@ -5961,13 +5982,14 @@ function _vexFormatarMes(mes){
 // por comparação lexicográfica de string ISO (mes+"-31"), mesma técnica já
 // usada em calcularKpisCronograma() pra "deveria estar concluído hoje".
 function _vexCurvaSCalcular(){
-  const comPrazo = ATIVIDADES.filter(a=>a.dtfim_prev);
+  const FOLHAS = atividadesFolha(); // 178ª rodada: o pai não soma com as filhas
+  const comPrazo = FOLHAS.filter(a=>a.dtfim_prev);
   if(!comPrazo.length) return null;
   const hojeISO = toISO(new Date());
 
   let minMes = comPrazo.reduce((m,a)=>a.dtfim_prev.slice(0,7)<m?a.dtfim_prev.slice(0,7):m, comPrazo[0].dtfim_prev.slice(0,7));
   let maxMes = hojeISO.slice(0,7);
-  ATIVIDADES.forEach(a=>{
+  FOLHAS.forEach(a=>{
     if(a.dtfim_prev && a.dtfim_prev.slice(0,7)>maxMes) maxMes = a.dtfim_prev.slice(0,7);
     if(a.dtfim_real && a.dtfim_real.slice(0,7)>maxMes) maxMes = a.dtfim_real.slice(0,7);
   });
@@ -5984,7 +6006,7 @@ function _vexCurvaSCalcular(){
   // estamos agora".
   const janela = meses.length>18 ? meses.slice(meses.length-18) : meses;
 
-  const total = ATIVIDADES.length;
+  const total = FOLHAS.length;
   const hojeMes = hojeISO.slice(0,7);
   // 166ª rodada — pedido do usuário (verbatim): "Ele está em 69% de
   // previsão de conclusão, mas a linha está quase acima dos 75%" — causa:
@@ -6001,12 +6023,12 @@ function _vexCurvaSCalcular(){
   const corteDoMes = mes => mes===hojeMes ? hojeISO : mes+"-31";
   const planejado = janela.map(mes=>{
     const corte = corteDoMes(mes);
-    const n = ATIVIDADES.filter(a=>a.dtfim_prev && a.dtfim_prev<=corte).length;
+    const n = FOLHAS.filter(a=>a.dtfim_prev && a.dtfim_prev<=corte).length;
     return total ? Math.round(100*n/total) : 0;
   });
   const realizado = janela.map(mes=>{
     const corte = corteDoMes(mes);
-    const n = ATIVIDADES.filter(a=>STATUS_FAMILIA_CONCLUIDA.includes(a.status) && a.dtfim_real && a.dtfim_real<=corte).length;
+    const n = FOLHAS.filter(a=>STATUS_FAMILIA_CONCLUIDA.includes(a.status) && a.dtfim_real && a.dtfim_real<=corte).length;
     return total ? Math.round(100*n/total) : 0;
   });
   // 119ª rodada (3ª leva) — pedido do usuário ("por que o percentual do
@@ -6019,7 +6041,7 @@ function _vexCurvaSCalcular(){
   // nesta curva — é a causa mais comum de um Realizado muito menor aqui do
   // que o % de Concluídas visto em outras telas. Contado aqui pra avisar
   // isso diretamente no gráfico, em vez de deixar a diferença sem explicação.
-  const concluidasSemData = ATIVIDADES.filter(a=>STATUS_FAMILIA_CONCLUIDA.includes(a.status) && !a.dtfim_real).length;
+  const concluidasSemData = FOLHAS.filter(a=>STATUS_FAMILIA_CONCLUIDA.includes(a.status) && !a.dtfim_real).length;
   return {meses:janela, planejado, realizado, hojeMes, concluidasSemData};
 }
 

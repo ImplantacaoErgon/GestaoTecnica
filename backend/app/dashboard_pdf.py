@@ -181,8 +181,10 @@ def _pct_esperado(projeto_id, total_atividades):
     if not total_atividades:
         return 0, 0
     row = db.fetch_one(f"""
-        SELECT count(*) AS n FROM atividades
-        WHERE projeto_id = {db.q(projeto_id)} AND dtfim_prev IS NOT NULL AND dtfim_prev <= CURRENT_DATE
+        SELECT count(*) AS n FROM atividades a
+        WHERE a.projeto_id = {db.q(projeto_id)} AND a.dtfim_prev IS NOT NULL AND a.dtfim_prev <= CURRENT_DATE
+          -- 178ª rodada: só folhas — o pai não soma com as filhas (migração 038)
+          AND NOT EXISTS (SELECT 1 FROM atividades c WHERE c.atividade_pai_id = a.id)
     """)
     deveria = (row or {}).get("n") or 0
     return deveria, round(100 * deveria / total_atividades)
@@ -260,7 +262,8 @@ def _curva_s(projeto_id):
     TAMBÉM tem Data Fim Real preenchida (mesma ressalva da tela: concluída
     sem essa data não entra aqui, mesmo contando como "Concluída" alhures)."""
     atividades = db.fetch_all(f"""
-        SELECT dtfim_prev, dtfim_real, status FROM atividades WHERE projeto_id = {db.q(projeto_id)}
+        SELECT a.dtfim_prev, a.dtfim_real, a.status FROM atividades a WHERE a.projeto_id = {db.q(projeto_id)}
+          AND NOT EXISTS (SELECT 1 FROM atividades c WHERE c.atividade_pai_id = a.id)  -- 178ª rodada: só folhas
     """)
     com_prazo = [a for a in atividades if a.get("dtfim_prev")]
     if not com_prazo:
@@ -326,6 +329,7 @@ def _frentes_com_cor(projeto_id):
         FROM atividades a
         LEFT JOIN frentes_trabalho f ON f.id = a.frente_trabalho_id
         WHERE a.projeto_id = {db.q(projeto_id)}
+          AND NOT EXISTS (SELECT 1 FROM atividades c WHERE c.atividade_pai_id = a.id)  -- 178ª rodada: só folhas
         GROUP BY f.nome, f.cor_hex, f.ordem
         ORDER BY ordem, frente
     """)
