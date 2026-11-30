@@ -8909,6 +8909,10 @@ function _exibirPreviewRubricas(r){
   $("rubimp-resumo").innerHTML = [
     {l:"Total na planilha", v: resumo.total ?? rubImpItens.length},
     {l:"Já cadastradas (serão atualizadas)", v: resumo.ja_existentes ?? 0},
+    // 179ª rodada — reconciliação por identidade (ver avisos acima)
+    {l:"Novas", v: resumo.novas ?? 0},
+    {l:"Mudaram de linha (reconhecidas pelo código/nome)", v: resumo.mudaram_de_linha ?? 0},
+    {l:"Duplicadas a remover", v: resumo.duplicadas_removidas ?? 0},
     {l:"Homologadas", v: (resumo.por_status||{})["Homologada"] ?? 0},
     {l:"Em levantamento", v: (resumo.por_status||{})["Em levantamento"] ?? 0},
     // 156ª rodada — rubricas cadastradas que não aparecem mais nesta versão
@@ -8973,14 +8977,21 @@ async function confirmarImportacaoRubricas(){
       // marcar_rubricas_ausentes_como_excluidas, app/main.py).
       // aba_excluidas_qtd (167ª rodada): contagem da aba "Excluídas" desta
       // mesma planilha — ver rubricas_import.contar_aba_excluidas.
+      // 179ª rodada — o backend casa planilha × banco pela IDENTIDADE da rubrica
+      // (rubricas_reconciliacao.py), então precisa da planilha INTEIRA em `itens`;
+      // `linhas_selecionadas` diz quais têm o conteúdo gravado agora.
       body: JSON.stringify({
-        projeto_id: PROJETO.id, itens: selecionados,
+        projeto_id: PROJETO.id,
+        itens: rubImpItens.map(({_selecionado, ...it})=>it),
+        linhas_selecionadas: selecionados.map(it=>it.linha_planilha),
         linhas_planilha_atual: rubImpLinhasPlanilhaAtual,
         aba_excluidas_qtd: rubImpAbaExcluidasQtd,
       }),
     });
     const msgExcluidas = r.excluidas ? `, ${r.excluidas} marcada(s) como Excluída (sumiram da planilha)` : "";
-    toast(`Importação concluída: ${r.inseridos} nova(s), ${r.atualizados} atualizada(s)${msgExcluidas}.`);
+    const msgLinha = r.mudaram_de_linha ? `, ${r.mudaram_de_linha} com número de linha corrigido` : "";
+    const msgDup = r.duplicadas_removidas ? `, ${r.duplicadas_removidas} duplicada(s) removida(s)` : "";
+    toast(`Importação concluída: ${r.inseridos} nova(s), ${r.atualizados} atualizada(s)${msgExcluidas}${msgLinha}${msgDup}.`);
     // 167ª rodada — atualiza o valor em memória sem precisar recarregar o
     // projeto inteiro (r.aba_excluidas_qtd vem null quando a planilha não
     // tinha a aba "Excluídas" — nesse caso o backend manteve o valor

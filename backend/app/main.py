@@ -12,7 +12,7 @@ from datetime import datetime, date, timedelta
 
 from flask import Flask, request, jsonify, send_from_directory, send_file, abort, session
 
-from . import db, cpm, tr_parser, cronograma_import, cronograma_versoes, cronograma_replanejamento, cronograma_edicao_lote, cronograma_renumeracao, cronograma_anomalias, cronograma_export, cronograma_export_xml, cronograma_export_monday, cronograma_comparacao, relatorio_executivo, relatorio_pdf, dashboard_pdf, auth, minhas_atividades, relatorio_atividades, manuais, auditoria, rubricas_import, rubricas_depara_analise, drive_rubricas, rubricas_auto_update, comparacao_folha, comparacao_folha_import, comparacao_folha_dashboard_snapshots, comparacao_folha_rubrica_situacao_export, google_drive, migracao_quadro_export, requisitos_ia, migracao_rejeicoes, migracao_rejeicoes_import, ciclos_migracao_import
+from . import db, cpm, tr_parser, cronograma_import, cronograma_versoes, cronograma_replanejamento, cronograma_edicao_lote, cronograma_renumeracao, cronograma_anomalias, cronograma_export, cronograma_export_xml, cronograma_export_monday, cronograma_comparacao, relatorio_executivo, relatorio_pdf, dashboard_pdf, auth, minhas_atividades, relatorio_atividades, manuais, auditoria, rubricas_import, rubricas_reconciliacao, rubricas_depara_analise, drive_rubricas, rubricas_auto_update, comparacao_folha, comparacao_folha_import, comparacao_folha_dashboard_snapshots, comparacao_folha_rubrica_situacao_export, google_drive, migracao_quadro_export, requisitos_ia, migracao_rejeicoes, migracao_rejeicoes_import, ciclos_migracao_import
 
 UPLOAD_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "uploads")
 FRONTEND_DIR = os.environ.get(
@@ -391,91 +391,9 @@ def upsert_requisitos(projeto_id, linhas):
     return inseridos, atualizados
 
 
-def upsert_rubricas(projeto_id, linhas, usuario=None, origem="importação de planilha"):
-    """linhas: lista de dicts com chaves de RUBRICA_UPSERT_COLUMNS + "linha_planilha"
-    (ausentes -> NULL). Faz upsert por (projeto_id, linha_planilha) — reimportar a
-    mesma planilha atualiza em vez de duplicar (ver comentário em
-    db/migration_029_rubricas.sql sobre por que NÃO é por código ERGON/verba: a mesma
-    regra pode aparecer em mais de uma linha, uma por empresa). Deduplica
-    linha_planilha repetida dentro do próprio lote pelo mesmo motivo que
-    upsert_requisitos deduplica código. Retorna (inseridos, atualizados).
-
-    170ª rodada: `motivo_envio_techne` só entra no INSERT/SET quando (a) a
-    migration_048 já foi aplicada e (b) a planilha importada TEM essa coluna
-    (o importador só põe a chave no item quando o cabeçalho existe) — assim um
-    arquivo no layout antigo não apaga motivos já preenchidos. `usuario`/`origem`
-    vão por SET LOCAL na mesma transação, pro trigger de histórico saber quem
-    e por onde mudou o envio à Techne."""
-    por_linha = {}
-    for l in linhas:
-        if l.get("linha_planilha"):
-            por_linha[l["linha_planilha"]] = l
-    linhas = list(por_linha.values())
-    if not linhas:
-        return 0, 0
-
-    existentes = {
-        r["linha_planilha"] for r in db.fetch_all(
-            f"SELECT linha_planilha FROM rubricas WHERE projeto_id = {db.q(projeto_id)} "
-            "AND linha_planilha IS NOT NULL"
-        )
-    }
-    inseridos = sum(1 for l in linhas if l["linha_planilha"] not in existentes)
-    atualizados = len(linhas) - inseridos
-
-    upsert_cols = _rubrica_campos_gravaveis(RUBRICA_UPSERT_COLUMNS)
-    if not any("motivo_envio_techne" in l for l in linhas):
-        upsert_cols = [c for c in upsert_cols if c != "motivo_envio_techne"]
-    colunas = ["linha_planilha"] + upsert_cols
-    values_sql = ", ".join(
-        "(" + db.q(projeto_id) + ", " + ", ".join(_valor_sql(l.get(col)) for col in colunas) + ")"
-        for l in linhas
-    )
-    set_clause = ", ".join(f"{col} = EXCLUDED.{col}" for col in upsert_cols)
-    sql = (
-        f"INSERT INTO rubricas (projeto_id, {', '.join(colunas)}) VALUES "
-        + values_sql
-        + f" ON CONFLICT (projeto_id, linha_planilha) WHERE linha_planilha IS NOT NULL "
-        + f"DO UPDATE SET {set_clause}"
-    )
-    prelude = _prelude_autoria_rubricas(usuario, origem)
-    if prelude:
-        sql = f"BEGIN;\n{prelude}\n{sql};\nCOMMIT"
-    db.execute(sql, timeout=120)
-    return inseridos, atualizados
-
-
-def divergencia_chaves_rubricas(existentes_rows, itens):
-    """175ª rodada — proteção contra DESLOCAMENTO DE LINHAS. `linha_planilha` (número
-    da linha) é a chave do upsert (ver upsert_rubricas): se alguém apaga/insere linhas
-    no meio da planilha do cliente, todas as linhas abaixo mudam de chave e a
-    importação sobrescreve, em silêncio, o conteúdo de rubricas que já existem (com o
-    mesmo id, atividades vinculadas etc.) por outras. Compara, pras linhas presentes
-    nos dois lados, a identificação (código ERGON + nome abreviado) cadastrada com a da
-    planilha. Retorna (comparadas, divergentes, exemplos[:3])."""
-    def ident(codigo, nome):
-        return ((codigo or "").strip().lower(), (nome or "").strip().lower())
-    atuais = {r["linha_planilha"]: ident(r.get("codigo_ergon"), r.get("nome_abreviado")) for r in existentes_rows}
-    comparadas = divergentes = 0
-    exemplos = []
-    for it in itens:
-        antes = atuais.get(it.get("linha_planilha"))
-        if antes is None:
-            continue
-        comparadas += 1
-        agora = ident(it.get("codigo_ergon"), it.get("nome_abreviado"))
-        if agora != antes:
-            divergentes += 1
-            if len(exemplos) < 3:
-                exemplos.append(f'linha {it["linha_planilha"]}: "{antes[1] or antes[0]}" -> "{agora[1] or agora[0]}"')
-    return comparadas, divergentes, exemplos
-
-
-LIMITE_DIVERGENCIA_CHAVES = 0.10  # fração das linhas já cadastradas
-
-
-def divergencia_chaves_excessiva(comparadas, divergentes):
-    return comparadas >= 20 and divergentes >= 10 and divergentes / comparadas > LIMITE_DIVERGENCIA_CHAVES
+# 179ª rodada: upsert_rubricas (chave = número da linha) e as checagens de
+# deslocamento da 175ª rodada (divergencia_chaves_rubricas) foram substituídos
+# pela reconciliação por identidade — ver app/rubricas_reconciliacao.py.
 
 
 def _rubricas_preview_resultado(projeto_id, conteudo_bytes, nome_arquivo):
@@ -486,23 +404,26 @@ def _rubricas_preview_resultado(projeto_id, conteudo_bytes, nome_arquivo):
     (ou outra exceção de leitura) se a planilha não for válida — quem chama
     decide o código HTTP."""
     resultado = rubricas_import.parse_rubricas_document(conteudo_bytes, nome_arquivo or "")
-    existentes_rows = db.fetch_all(
-        f"SELECT linha_planilha, status, codigo_ergon, nome_abreviado FROM rubricas "
-        f"WHERE projeto_id = {db.q(projeto_id)} AND linha_planilha IS NOT NULL"
-    )
-    existentes = {r["linha_planilha"] for r in existentes_rows}
+    # 179ª rodada — casamento planilha × banco por IDENTIDADE (Código ERGON, nome,
+    # verba, descrição), não mais pelo número da linha: ver rubricas_reconciliacao.
+    # Substitui o aviso da 175ª rodada ("em N linhas o Código ERGON/nome é
+    # diferente... confirmar vai SOBRESCREVER") — agora linhas inseridas/apagadas no
+    # meio da planilha não trocam mais o conteúdo entre rubricas.
+    existentes_rec = rubricas_reconciliacao.carregar_existentes(projeto_id)
+    plano = rubricas_reconciliacao.analisar(existentes_rec, resultado["itens"])
+    casadas = {p["linha_nova"]: p for p in plano["pares"]}
     for it in resultado["itens"]:
-        it["ja_existe"] = it["linha_planilha"] in existentes
-
-    # 175ª rodada — aviso de deslocamento de linhas (ver divergencia_chaves_rubricas).
-    comparadas, divergentes, exemplos = divergencia_chaves_rubricas(existentes_rows, resultado["itens"])
-    resultado["resumo"]["linhas_com_identificacao_diferente"] = divergentes
-    if divergencia_chaves_excessiva(comparadas, divergentes):
-        resultado["avisos"].insert(0, (
-            f"ATENÇÃO: em {divergentes} de {comparadas} linhas já cadastradas o Código ERGON/nome da planilha é "
-            f"diferente do cadastrado ({'; '.join(exemplos)}). Isso indica que linhas foram inseridas ou apagadas no "
-            "meio da planilha, e confirmar vai SOBRESCREVER essas rubricas com outras. Confira a planilha antes de confirmar."
-        ))
+        it["ja_existe"] = it["linha_planilha"] in casadas
+        if it["ja_existe"]:
+            it["linha_anterior"] = casadas[it["linha_planilha"]]["linha_anterior"]
+    resumo_rec, avisos_rec = rubricas_reconciliacao.resumo_e_avisos(plano)
+    resultado["resumo"].update(resumo_rec)
+    resultado["avisos"][0:0] = avisos_rec
+    resultado["reconciliacao"] = {
+        "novas": plano["novas"][:200], "sumidas": plano["sumidas"][:200],
+        "duplicadas": plano["duplicadas"][:200],
+        "casadas_por_chave_parcial": plano["casadas_por_chave_parcial"][:200],
+    }
 
     # 170ª rodada — coluna "Motivo de Envio à Techne": avisos de migração
     # pendente, de linhas enviadas sem motivo e de motivos que vão mudar.
@@ -515,15 +436,16 @@ def _rubricas_preview_resultado(projeto_id, conteudo_bytes, nome_arquivo):
             )
         else:
             atuais = {
-                r["linha_planilha"]: (r.get("motivo_envio_techne") or "").strip()
+                r["id"]: (r.get("motivo_envio_techne") or "").strip()
                 for r in db.fetch_all(
-                    "SELECT linha_planilha, motivo_envio_techne FROM rubricas "
-                    f"WHERE projeto_id = {db.q(projeto_id)} AND linha_planilha IS NOT NULL"
+                    "SELECT id, motivo_envio_techne FROM rubricas "
+                    f"WHERE projeto_id = {db.q(projeto_id)}"
                 )
             }
             mudam = [
                 it for it in resultado["itens"]
-                if it["ja_existe"] and (it.get("motivo_envio_techne") or "").strip() != atuais.get(it["linha_planilha"], "")
+                if it["ja_existe"]
+                and (it.get("motivo_envio_techne") or "").strip() != atuais.get(casadas[it["linha_planilha"]]["id"], "")
             ]
             sem_motivo = [
                 it for it in resultado["itens"]
@@ -553,64 +475,19 @@ def _rubricas_preview_resultado(projeto_id, conteudo_bytes, nome_arquivo):
     # importar_rubricas_confirmar/_executar_atualizacao, nunca aqui — a
     # prévia só AVISA, não grava nada). Ignora quem já está Excluída, pra não
     # contar/avisar sobre uma transição que não vai de fato acontecer.
+    # 156ª rodada (rubricas que sumiram da planilha viram Excluída) — desde a 179ª
+    # rodada o "sumiu" vem da reconciliação por identidade, não do número da linha.
     linhas_planilha_atual = {it["linha_planilha"] for it in resultado["itens"]}
-    sumidas = [
-        r for r in existentes_rows
-        if r["linha_planilha"] not in linhas_planilha_atual and r["status"] != "Excluída"
-    ]
-    resultado["resumo"]["sumidas_serao_excluidas"] = len(sumidas)
-    resultado["resumo"]["ja_existentes"] = sum(1 for it in resultado["itens"] if it["ja_existe"])
+    sumidas = [r for r in plano["sumidas"] if r["status"] != "Excluída"]
     for r in sumidas[:30]:  # cap de avisos individuais — o total já está no resumo
-        identificacao = r.get("codigo_ergon") or r.get("nome_abreviado") or f'linha {r["linha_planilha"]}'
         resultado["avisos"].append(
-            f'Rubrica "{identificacao}" (linha {r["linha_planilha"]} da planilha anterior) não foi encontrada '
+            f'Rubrica "{r["rotulo"]}" (linha {r["linha_anterior"] or "—"} da planilha anterior) não foi encontrada '
             "nesta versão da planilha — será marcada como Excluída ao confirmar."
         )
     if len(sumidas) > 30:
         resultado["avisos"].append(f"... e mais {len(sumidas) - 30} rubrica(s) na mesma situação.")
     resultado["linhas_planilha_atual"] = sorted(linhas_planilha_atual)
     return resultado
-
-
-def marcar_rubricas_ausentes_como_excluidas(projeto_id, linhas_planilha_atual):
-    """156ª rodada — pedido do usuário (verbatim): "quando for atualizar a
-    tabela com base na planilha, caso uma linha da planilha tenha sumido
-    considere que essa linha foi excluída, crie esse status e marque como
-    Excluída para essa situação [...] Pode ser que mais para frente ela
-    retorne, nesse caso ela sai de Excluída para uma das situações normais."
-
-    `linhas_planilha_atual`: TODAS as linha_planilha encontradas na versão
-    mais recente da planilha — não só as que o usuário manteve marcadas na
-    tela de prévia (ver confirmarImportacaoRubricas no front-end): desmarcar
-    uma linha ali só significa "não atualizar esta agora", não "esta linha
-    sumiu da planilha", então usar `itens` (a seleção) em vez do conjunto
-    completo marcaria como Excluída qualquer rubrica que o usuário só tenha
-    decidido pular nesta rodada. Toda rubrica cadastrada (linha_planilha
-    IS NOT NULL) cujo número de linha não está mais neste conjunto é que
-    efetivamente sumiu da planilha de origem, e vira Excluída.
-
-    O caminho de volta (a rubrica reaparece numa planilha futura) não
-    precisa de lógica dedicada aqui: toda linha presente é regravada via
-    upsert_rubricas, que recalcula o status a partir das datas
-    (_derivar_status, em rubricas_import.py) e sobrescreve incondicionalmente
-    — isso já tira a rubrica de Excluída sozinho, sem precisar de um caso
-    especial. Retorna quantas rubricas foram marcadas nesta chamada."""
-    linhas_sql = ", ".join(db.q(int(n)) for n in linhas_planilha_atual if n is not None)
-    if not linhas_sql:
-        return 0
-    afetadas = db.fetch_all(
-        f"SELECT id FROM rubricas WHERE projeto_id = {db.q(projeto_id)} "
-        f"AND linha_planilha IS NOT NULL AND linha_planilha NOT IN ({linhas_sql}) "
-        "AND status <> 'Excluída'"
-    )
-    if not afetadas:
-        return 0
-    db.execute(
-        f"UPDATE rubricas SET status = 'Excluída' WHERE projeto_id = {db.q(projeto_id)} "
-        f"AND linha_planilha IS NOT NULL AND linha_planilha NOT IN ({linhas_sql}) "
-        "AND status <> 'Excluída'"
-    )
-    return len(afetadas)
 
 
 def atualizar_contagem_aba_excluidas_rubricas(projeto_id, quantidade):
@@ -3573,18 +3450,28 @@ def create_app():
         itens = data.get("itens") or []
         if not projeto_id or not itens:
             return jsonify({"erro": "projeto_id e itens são obrigatórios"}), 400
+        # 179ª rodada — `itens` agora são TODAS as linhas da planilha (a reconciliação
+        # por identidade precisa da planilha inteira pra saber quem é quem) e
+        # `linhas_selecionadas` diz quais têm o conteúdo gravado agora (desmarcar na
+        # prévia = "não atualizar agora"). Front-end antigo (sem linhas_selecionadas)
+        # mandava só as selecionadas + linhas_planilha_atual: nesse caso recusa, pra
+        # não tratar as desmarcadas como sumidas.
+        if "linhas_selecionadas" not in data:
+            return jsonify({"erro": "Tela desatualizada — recarregue a página (Ctrl+F5) e importe de novo."}), 400
         linhas = [it for it in itens if it.get("linha_planilha")]
         if not linhas:
             return jsonify({"erro": "Nenhum item válido para importar."}), 400
-        inseridos, atualizados = upsert_rubricas(
-            projeto_id, linhas, usuario=request.headers.get("X-Usuario", ""), origem="importação de planilha"
+        plano = rubricas_reconciliacao.analisar(rubricas_reconciliacao.carregar_existentes(projeto_id), linhas)
+        r = rubricas_reconciliacao.aplicar(
+            projeto_id, plano, linhas, selecionadas=data.get("linhas_selecionadas") or [],
+            usuario=request.headers.get("X-Usuario", ""), origem="importação de planilha",
         )
-        linhas_planilha_atual = data.get("linhas_planilha_atual") or []
-        excluidas = marcar_rubricas_ausentes_como_excluidas(projeto_id, linhas_planilha_atual)
+        inseridos, atualizados, excluidas = r["inseridos"], r["atualizados"], r["excluidas"]
         aba_excluidas_qtd = data.get("aba_excluidas_qtd")
         atualizar_contagem_aba_excluidas_rubricas(projeto_id, aba_excluidas_qtd)
         return jsonify({
             "inseridos": inseridos, "atualizados": atualizados, "excluidas": excluidas,
+            "duplicadas_removidas": r["duplicadas_removidas"], "mudaram_de_linha": r["mudaram_de_linha"],
             "aba_excluidas_qtd": aba_excluidas_qtd,
         })
 

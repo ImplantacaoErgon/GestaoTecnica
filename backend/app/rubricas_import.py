@@ -470,34 +470,25 @@ def parse_rubricas_document(conteudo_bytes, nome_arquivo=""):
 
     # 173ª rodada — antes só aceitava "Verba" na coluna B. Agora aceita em QUALQUER
     # coluna da linha de cabeçalho (as colunas são mapeadas pelo nome desde a 170ª
-    # rodada, então uma coluna inserida antes de "Verba 07" é inofensiva). A LINHA
-    # do cabeçalho continua fixa de propósito: `linha_planilha` (número da linha) é a
-    # chave do upsert — se o cabeçalho descer uma linha, TODA rubrica mudaria de
-    # chave (duplicaria as existentes e marcaria as antigas como Excluídas), então
-    # nesse caso a importação é barrada, com a mensagem dizendo onde o cabeçalho
-    # foi encontrado.
+    # rodada, então uma coluna inserida antes de "Verba 07" é inofensiva). Se não
+    # achar o cabeçalho em nenhuma linha do topo, a importação é barrada com a
+    # mensagem dizendo o que foi lido.
     linha_cab = _detectar_linha_cabecalho(ws)
     if linha_cab is None:
         raise RubricasImportError(
             _mensagem_cabecalho_nao_bateu(ws)
             + f" Cabeçalhos lidos na linha {LINHA_CABECALHO}: {_resumo_cabecalhos(ws)}."
         )
-    # `linha_planilha` (chave do upsert, ver upsert_rubricas) é sempre expressa no
-    # sistema de numeração ORIGINAL (cabeçalho na linha 2): se o cabeçalho foi
-    # achado em outra linha, todas as linhas ganham o deslocamento, pra uma rubrica
-    # já cadastrada continuar com a MESMA chave (senão duplicaria tudo e marcaria as
-    # antigas como Excluídas). Linha real da planilha = linha_planilha - deslocamento.
-    deslocamento = LINHA_CABECALHO - linha_cab
+    # 179ª rodada — `linha_planilha` volta a ser a linha REAL do Excel: desde que a
+    # reconciliação passou a casar planilha × banco pela identidade da rubrica
+    # (app/rubricas_reconciliacao.py), o número da linha deixou de ser chave, então
+    # não há mais deslocamento a compensar quando o cabeçalho muda de linha (175ª
+    # rodada) — e os avisos "Linha N" apontam exatamente a linha que o usuário vê.
+    deslocamento = 0
     mapa = mapear_colunas(ws, linha_cab)
     campos_col = mapa["campos"]
     itens = []
     avisos = [aviso_aba] if aviso_aba else []
-    if deslocamento:
-        avisos.append(
-            f"O cabeçalho da planilha está na linha {linha_cab} (o esperado era a {LINHA_CABECALHO}). Os números de linha "
-            f"foram ajustados em {deslocamento:+d} para continuarem batendo com as rubricas já cadastradas "
-            f"(\"linha N\" nas mensagens = linha real {'+' if deslocamento > 0 else '-'} {abs(deslocamento)})."
-        )
     ausentes = [c for c in mapa["nao_encontrados"] if c not in CAMPOS_ESSENCIAIS]
     if ausentes:
         rotulos = {campo: cab for campo, cab, _p in CAMPOS_POR_CABECALHO}

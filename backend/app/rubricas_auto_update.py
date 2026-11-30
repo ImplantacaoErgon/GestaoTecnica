@@ -90,42 +90,41 @@ def _executar_atualizacao(projeto_id, janela):
     própria linha de execução, pra aparecer na tela -- nunca sobe e derruba
     a thread de agendamento."""
     # import tardio -- evita ciclo (main.py importa este módulo no topo)
-    from .main import (
-        atualizar_contagem_aba_excluidas_rubricas,
-        marcar_rubricas_ausentes_como_excluidas,
-        upsert_rubricas,
-    )
+    from .main import atualizar_contagem_aba_excluidas_rubricas
+    from . import rubricas_reconciliacao
 
     try:
         conteudo, nome_arquivo, _modificado_em = drive_rubricas.baixar_planilha_mais_recente()
         resultado = rubricas_import.parse_rubricas_document(conteudo, nome_arquivo or "")
         itens = [it for it in (resultado.get("itens") or []) if it.get("linha_planilha")]
-        # 175ª rodada — sem ninguém pra revisar a prévia, barra a atualização se a
-        # planilha parece ter linhas inseridas/apagadas no meio (as rubricas já
-        # cadastradas seriam sobrescritas por outras) — ver divergencia_chaves_rubricas.
-        from .main import divergencia_chaves_rubricas, divergencia_chaves_excessiva
-        existentes_rows = db.fetch_all(
-            "SELECT linha_planilha, codigo_ergon, nome_abreviado FROM rubricas "
-            f"WHERE projeto_id = {db.q(projeto_id)} AND linha_planilha IS NOT NULL"
-        )
-        comparadas, divergentes, exemplos = divergencia_chaves_rubricas(existentes_rows, itens)
-        if divergencia_chaves_excessiva(comparadas, divergentes):
+        # 179ª rodada — mesmo caminho do botão manual: reconciliação por IDENTIDADE
+        # (rubricas_reconciliacao), não mais upsert por número de linha. Linhas
+        # inseridas/apagadas no meio da planilha deixam de ser problema (antes, 175ª
+        # rodada, a atualização era barrada nesse caso). Continua sem ninguém pra
+        # revisar, então barra só o que seria um estrago grande e improvável de ser
+        # intencional: mais de 10% das rubricas ativas sumindo de uma vez (ex.: aba
+        # errada, planilha truncada) ou casamentos por correspondência parcial.
+        existentes = rubricas_reconciliacao.carregar_existentes(projeto_id)
+        plano = rubricas_reconciliacao.analisar(existentes, itens)
+        ativas = sum(1 for r in existentes if r.get("status") != "Excluída")
+        sumindo = sum(1 for r in plano["sumidas"] if r.get("status") != "Excluída")
+        if ativas >= 20 and sumindo > max(10, 0.10 * ativas):
             raise RuntimeError(
-                f"Atualização automática NÃO aplicada: em {divergentes} de {comparadas} linhas já cadastradas o "
-                f"Código ERGON/nome da planilha mudou ({'; '.join(exemplos)}) — provável inserção/remoção de linhas "
-                'na planilha do Drive. Use "Atualizar Rubricas" (com prévia) para revisar e confirmar manualmente.'
+                f"Atualização automática NÃO aplicada: {sumindo} de {ativas} rubricas ativas não foram encontradas na "
+                'planilha do Drive e virariam Excluída. Use "Atualizar Rubricas" (com prévia) para revisar e confirmar.'
             )
-        inseridos, atualizados = upsert_rubricas(projeto_id, itens, usuario=None, origem="atualização automática") if itens else (0, 0)
-        # 156ª rodada -- mesmo caminho do botão manual (ver docstring do
-        # módulo): a atualização automática também usa a planilha mais
-        # recente como fonte de verdade de "o que ainda existe", então uma
-        # rubrica cadastrada cujo linha_planilha sumiu desta versão é
-        # marcada Excluída aqui também, não só quando alguém confirma pela
-        # tela. `itens` já é a planilha INTEIRA (nenhuma linha desmarcada --
-        # ver docstring acima), por isso serve direto como o conjunto
-        # "atual" pra decidir quem sumiu.
-        linhas_planilha_atual = [it["linha_planilha"] for it in itens]
-        excluidas = marcar_rubricas_ausentes_como_excluidas(projeto_id, linhas_planilha_atual) if linhas_planilha_atual else 0
+        if plano["casadas_por_chave_parcial"]:
+            ex = "; ".join(
+                f'"{p["rotulo_anterior"]}" → "{p["rotulo_novo"]}"' for p in plano["casadas_por_chave_parcial"][:3]
+            )
+            raise RuntimeError(
+                f"Atualização automática NÃO aplicada: {len(plano['casadas_por_chave_parcial'])} rubrica(s) só foram "
+                f"reconhecidas por correspondência parcial (código ou nome mudou: {ex}). "
+                'Use "Atualizar Rubricas" (com prévia) para conferir e confirmar.'
+            )
+        r = rubricas_reconciliacao.aplicar(projeto_id, plano, itens, selecionadas=None,
+                                           usuario=None, origem="atualização automática")
+        inseridos, atualizados, excluidas = r["inseridos"], r["atualizados"], r["excluidas"]
         # 167ª rodada -- mesmo caminho do botão manual (ver docstring do
         # módulo): a atualização automática também recalcula a contagem da
         # aba "Excluídas" da planilha a cada rodada.
