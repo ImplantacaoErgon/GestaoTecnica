@@ -70,8 +70,8 @@ def coletar(projeto_id, frente_id=None, status=None, prioridade=None, so_atrasad
         FROM pendencias p
         JOIN frentes_trabalho f ON f.id = p.frente_trabalho_id
         LEFT JOIN atividades a ON a.id = p.atividade_id
-        JOIN recursos rc ON rc.id = p.responsavel_consultoria_id
-        JOIN recursos rcli ON rcli.id = p.responsavel_cliente_id
+        LEFT JOIN recursos rc ON rc.id = p.responsavel_consultoria_id
+        LEFT JOIN recursos rcli ON rcli.id = p.responsavel_cliente_id
         LEFT JOIN LATERAL (
             SELECT to_char(l.criado_em AT TIME ZONE 'America/Sao_Paulo', 'DD/MM/YYYY HH24:MI') AS quando,
                    COALESCE(l.usuario_nome, l.usuario_email) AS usuario,

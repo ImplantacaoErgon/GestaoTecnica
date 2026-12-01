@@ -531,8 +531,8 @@ CREATE TABLE pendencias (
   risco_id                    uuid REFERENCES riscos(id) ON DELETE SET NULL,
   descricao                   text NOT NULL,
   impactos                    text,
-  responsavel_consultoria_id  uuid NOT NULL REFERENCES recursos(id),  -- tipo_vinculo = 'Consultoria' (validado no backend)
-  responsavel_cliente_id      uuid NOT NULL REFERENCES recursos(id),  -- tipo_vinculo <> 'Consultoria' (validado no backend)
+  responsavel_consultoria_id  uuid REFERENCES recursos(id),           -- opcional desde a migração 049; tipo_vinculo = 'Consultoria' (validado no backend)
+  responsavel_cliente_id      uuid REFERENCES recursos(id),           -- opcional desde a migração 049; tipo_vinculo <> 'Consultoria' (validado no backend)
   data_identificacao          date NOT NULL DEFAULT CURRENT_DATE,
   data_limite                 date NOT NULL,
   data_prevista                date,

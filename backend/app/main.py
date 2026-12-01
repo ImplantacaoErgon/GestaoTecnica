@@ -610,9 +610,11 @@ def preparar_pendencia(data, projeto_id):
             raise ValueError("O risco informado não pertence a este projeto.")
 
     if "responsavel_consultoria_id" in data:
-        rec_id = data.get("responsavel_consultoria_id")
-        if not rec_id:
-            raise ValueError("Informe o responsável da consultoria.")
+        # 181ª rodada (migração 049): opcional — vazio grava NULL.
+        rec_id = data.get("responsavel_consultoria_id") or None
+        data["responsavel_consultoria_id"] = rec_id
+    if data.get("responsavel_consultoria_id"):
+        rec_id = data["responsavel_consultoria_id"]
         rec = db.fetch_one(f"SELECT tipo_vinculo FROM recursos WHERE id = {db.q(rec_id)}")
         if not rec:
             raise ValueError("Responsável da consultoria não encontrado.")
@@ -620,9 +622,10 @@ def preparar_pendencia(data, projeto_id):
             raise ValueError("O responsável da consultoria precisa ser um recurso Consultoria.")
 
     if "responsavel_cliente_id" in data:
-        rec_id = data.get("responsavel_cliente_id")
-        if not rec_id:
-            raise ValueError("Informe o responsável do cliente.")
+        rec_id = data.get("responsavel_cliente_id") or None
+        data["responsavel_cliente_id"] = rec_id
+    if data.get("responsavel_cliente_id"):
+        rec_id = data["responsavel_cliente_id"]
         rec = db.fetch_one(f"SELECT tipo_vinculo FROM recursos WHERE id = {db.q(rec_id)}")
         if not rec:
             raise ValueError("Responsável do cliente não encontrado.")
@@ -4693,8 +4696,8 @@ def create_app():
             "JOIN frentes_trabalho f ON f.id = p.frente_trabalho_id "
             "LEFT JOIN atividades a ON a.id = p.atividade_id "
             "LEFT JOIN riscos ri ON ri.id = p.risco_id "
-            "JOIN recursos rc ON rc.id = p.responsavel_consultoria_id "
-            "JOIN recursos rcli ON rcli.id = p.responsavel_cliente_id"
+            "LEFT JOIN recursos rc ON rc.id = p.responsavel_consultoria_id "
+            "LEFT JOIN recursos rcli ON rcli.id = p.responsavel_cliente_id"
         )
         if pid:
             sql += f" WHERE p.projeto_id = {db.q(pid)}"
@@ -4704,11 +4707,11 @@ def create_app():
     @app.post("/api/pendencias")
     def create_pendencia():
         data = request.get_json(force=True)
-        obrigatorios = ["projeto_id", "titulo", "frente_trabalho_id", "descricao",
-                        "responsavel_consultoria_id", "responsavel_cliente_id", "data_limite"]
+        # 181ª rodada: responsáveis (consultoria/cliente) deixaram de ser obrigatórios.
+        obrigatorios = ["projeto_id", "titulo", "frente_trabalho_id", "descricao", "data_limite"]
         faltando = [c for c in obrigatorios if not data.get(c)]
         if faltando:
-            return jsonify({"erro": "Informe identificação, frente, descrição, responsáveis (consultoria e cliente) e data limite."}), 400
+            return jsonify({"erro": "Informe identificação, frente, descrição e data limite."}), 400
         try:
             preparar_pendencia(data, data["projeto_id"])
         except ValueError as e:

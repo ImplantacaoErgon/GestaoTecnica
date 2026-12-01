@@ -3014,8 +3014,8 @@
       <div class="field"><label>Risco relacionado (opcional)</label><select id="pend-risco"></select></div>
       <div class="field"><label>Categoria</label><input id="pend-categoria" type="text" placeholder="Ex: Técnica, Contratual, Financeira, Dados…"></div>
 
-      <div class="field"><label>Responsável — Consultoria *</label><select id="pend-responsavel-consultoria"></select></div>
-      <div class="field"><label>Responsável — Cliente *</label><select id="pend-responsavel-cliente"></select></div>
+      <div class="field"><label>Responsável — Consultoria</label><select id="pend-responsavel-consultoria"></select></div>
+      <div class="field"><label>Responsável — Cliente</label><select id="pend-responsavel-cliente"></select></div>
 
       <div class="field"><label>Status</label><select id="pend-status"><option>Aberta</option><option>Em andamento</option><option>Resolvida</option><option>Cancelada</option></select></div>
       <div class="field"><label>Prioridade</label><select id="pend-prioridade"><option>Urgente</option><option>Alta</option><option selected>Média</option><option>Baixa</option></select></div>
@@ -4167,10 +4167,10 @@ function fillStaticSelects(){
   // cadastro de pendência: o campo ficava vazio porque não havia recurso
   // Cliente cadastrado, e a mensagem genérica de validação não deixava claro.
   $("pend-responsavel-consultoria").innerHTML = recursoOptsConsultoria
-    ? `<option value="">Selecione…</option>` + recursoOptsConsultoria
+    ? `<option value="">— Sem responsável —</option>` + recursoOptsConsultoria
     : `<option value="">Nenhum recurso Consultoria cadastrado — cadastre em Configurações → Recursos</option>`;
   $("pend-responsavel-cliente").innerHTML = recursoOptsCliente
-    ? `<option value="">Selecione…</option>` + recursoOptsCliente
+    ? `<option value="">— Sem responsável —</option>` + recursoOptsCliente
     : `<option value="">Nenhum recurso Cliente/Terceirizado cadastrado — cadastre em Configurações → Recursos</option>`;
 
   const statusAtiv = ["Não iniciada","Em andamento","Bloqueada",
@@ -7482,8 +7482,7 @@ async function savePendencia(){
   if(!data.titulo) faltando.push("Identificação");
   if(!data.descricao) faltando.push("Descrição");
   if(!data.frente_trabalho_id) faltando.push("Frente de trabalho");
-  if(!data.responsavel_consultoria_id) faltando.push("Responsável — Consultoria");
-  if(!data.responsavel_cliente_id) faltando.push("Responsável — Cliente");
+  // 181ª rodada: responsáveis (consultoria/cliente) são opcionais.
   if(!data.data_limite) faltando.push("Data limite");
   if(faltando.length){
     toast(`Preencha os campos obrigatórios: ${faltando.join(", ")}.`, true);
