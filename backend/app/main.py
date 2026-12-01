@@ -12,7 +12,7 @@ from datetime import datetime, date, timedelta
 
 from flask import Flask, request, jsonify, send_from_directory, send_file, abort, session
 
-from . import db, cpm, tr_parser, cronograma_import, cronograma_versoes, cronograma_replanejamento, cronograma_edicao_lote, cronograma_renumeracao, cronograma_anomalias, cronograma_export, cronograma_export_xml, cronograma_export_monday, cronograma_comparacao, relatorio_executivo, relatorio_pdf, dashboard_pdf, auth, minhas_atividades, relatorio_atividades, manuais, auditoria, rubricas_import, rubricas_reconciliacao, rubricas_depara_analise, drive_rubricas, rubricas_auto_update, comparacao_folha, comparacao_folha_import, comparacao_folha_dashboard_snapshots, comparacao_folha_rubrica_situacao_export, google_drive, migracao_quadro_export, requisitos_ia, migracao_rejeicoes, migracao_rejeicoes_import, ciclos_migracao_import
+from . import db, cpm, tr_parser, cronograma_import, cronograma_versoes, cronograma_replanejamento, cronograma_edicao_lote, cronograma_renumeracao, cronograma_anomalias, cronograma_export, cronograma_export_xml, cronograma_export_monday, cronograma_comparacao, relatorio_executivo, relatorio_pdf, dashboard_pdf, auth, minhas_atividades, relatorio_atividades, manuais, auditoria, rubricas_import, rubricas_reconciliacao, rubricas_depara_analise, drive_rubricas, rubricas_auto_update, comparacao_folha, comparacao_folha_import, comparacao_folha_dashboard_snapshots, comparacao_folha_rubrica_situacao_export, google_drive, migracao_quadro_export, requisitos_ia, migracao_rejeicoes, migracao_rejeicoes_import, ciclos_migracao_import, pendencias_pdf
 
 UPLOAD_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "uploads")
 FRONTEND_DIR = os.environ.get(
@@ -4733,6 +4733,34 @@ def create_app():
         if not row:
             abort(404)
         return jsonify(row)
+
+    # 180ª rodada — PDF das pendências (botão "📄 Gerar PDF" da aba Pendências):
+    # mesmos filtros da tela, ordenado por prioridade e depois pelas mais
+    # atrasadas, com a última ocorrência do histórico de cada uma. Ver
+    # app/pendencias_pdf.py.
+    @app.get("/api/pendencias/pdf")
+    def pendencias_pdf_route():
+        pid = request.args.get("projeto_id")
+        if not pid:
+            return jsonify({"erro": "projeto_id é obrigatório"}), 400
+        try:
+            dados = pendencias_pdf.coletar(
+                pid,
+                frente_id=request.args.get("frente_id") or None,
+                status=request.args.get("status") or None,
+                prioridade=request.args.get("prioridade") or None,
+                so_atrasadas=request.args.get("so_atrasadas") == "1",
+                busca=(request.args.get("busca") or "").strip() or None,
+            )
+            pdf_bytes = pendencias_pdf.gerar_pdf_bytes(dados)
+        except Exception as e:
+            print(f"[pendencias_pdf] erro ao gerar PDF (projeto {pid}): {e}", flush=True)
+            traceback.print_exc()
+            return jsonify({"erro": f"Falha ao gerar o PDF: {e}"}), 500
+        return send_file(
+            io.BytesIO(pdf_bytes), mimetype="application/pdf",
+            as_attachment=True, download_name=f"pendencias-{date.today().isoformat()}.pdf",
+        )
 
     # ------------------------------------------------------------------ anexos
     @app.post("/api/anexos")

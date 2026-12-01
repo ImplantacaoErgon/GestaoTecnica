@@ -1529,7 +1529,8 @@
       <select id="pf-status"><option value="">Status (todos)</option><option>Aberta</option><option>Em andamento</option><option>Resolvida</option><option>Cancelada</option></select>
       <select id="pf-prioridade"><option value="">Prioridade (todas)</option><option>Urgente</option><option>Alta</option><option>Média</option><option>Baixa</option></select>
       <select id="pf-atrasada"><option value="">Atrasadas (todas)</option><option value="1">Só atrasadas</option></select>
-      <button class="btn small" id="btn-new-pendencia" style="margin-left:auto;">+ Nova pendência</button>
+      <button class="btn secondary small" id="btn-pendencias-pdf" style="margin-left:auto;" title="Gera um PDF das pendências listadas (respeita os filtros acima), ordenado por prioridade (Urgente → Baixa) e, em cada prioridade, das mais atrasadas para as demais — com a última ocorrência do histórico de cada uma">📄 Gerar PDF</button>
+      <button class="btn small" id="btn-new-pendencia">+ Nova pendência</button>
     </div>
     <div class="table-wrap">
       <table>
@@ -7396,6 +7397,7 @@ function renderPendencias(){
 
 function wirePendenciaModal(){
   $("btn-new-pendencia").addEventListener("click", ()=>openPendenciaModal(null));
+  $("btn-pendencias-pdf").addEventListener("click", gerarPendenciasPdf);
   $("pend-close").addEventListener("click", closePendenciaModal);
   $("pend-cancel").addEventListener("click", closePendenciaModal);
   $("overlay-pendencia").addEventListener("click", e=>{ if(e.target.id==="overlay-pendencia") closePendenciaModal(); });
@@ -7409,6 +7411,20 @@ function wirePendenciaModal(){
     const frenteId = opt ? opt.dataset.frente : "";
     if(frenteId) $("pend-frente").value = frenteId;
   });
+}
+
+// 180ª rodada — PDF das pendências: manda os filtros atuais da tela pro
+// backend (app/pendencias_pdf.py), que aplica os mesmos critérios, ordena
+// por prioridade e atraso e inclui a última ocorrência do histórico.
+function gerarPendenciasPdf(){
+  const f = pendFilters();
+  const qs = new URLSearchParams({projeto_id: PROJETO.id});
+  if(f.frente) qs.set("frente_id", f.frente);
+  if(f.status) qs.set("status", f.status);
+  if(f.prioridade) qs.set("prioridade", f.prioridade);
+  if(f.soAtrasadas) qs.set("so_atrasadas", "1");
+  if(f.search) qs.set("busca", f.search);
+  window.open(`${API}/pendencias/pdf?${qs.toString()}`, "_blank");
 }
 
 function openPendenciaModal(p, prefill){
