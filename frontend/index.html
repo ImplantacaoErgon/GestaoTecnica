@@ -3034,7 +3034,7 @@
       </div>
     </div>
     <div class="modal-foot">
-      <span></span>
+      <span><button class="btn danger" id="pend-delete" hidden title="Exclui definitivamente esta pendência">🗑 Excluir</button></span>
       <div style="display:flex;gap:8px;"><button class="btn secondary" id="pend-cancel">Cancelar</button><button class="btn" id="pend-save">Salvar</button></div>
     </div>
   </div>
@@ -7402,6 +7402,7 @@ function wirePendenciaModal(){
   $("pend-cancel").addEventListener("click", closePendenciaModal);
   $("overlay-pendencia").addEventListener("click", e=>{ if(e.target.id==="overlay-pendencia") closePendenciaModal(); });
   $("pend-save").addEventListener("click", savePendencia);
+  $("pend-delete").addEventListener("click", deletePendencia);
   // Conveniência: ao escolher uma atividade, pré-preenche a frente a partir
   // dela — só quando a frente ainda estiver vazia, nunca sobrescreve uma
   // escolha explícita do usuário (mesmo critério de autoCalcularDataPrevista).
@@ -7431,6 +7432,7 @@ function openPendenciaModal(p, prefill){
   editingPendenciaId = p ? p.id : null;
   $("pend-modal-title").textContent = p ? "Editar pendência" : "Nova pendência";
   $("pend-codigo-wrap").hidden = !p;
+  $("pend-delete").hidden = !p;
   $("pend-codigo").value = p?.codigo || "";
   $("pend-titulo").value = p?.titulo || "";
   $("pend-descricao").value = p?.descricao || "";
@@ -7495,6 +7497,20 @@ async function savePendencia(){
     await loadPendencias(); renderPendencias();
     if(editingAtividadeId) refreshPendenciasAtividade();
     closePendenciaModal(); toast("Pendência salva.");
+  }catch(e){}
+}
+
+// 182ª rodada — exclusão de pendência (botão "🗑 Excluir" no modal, só em edição).
+async function deletePendencia(){
+  if(!editingPendenciaId) return;
+  const p = byId(PENDENCIAS, editingPendenciaId);
+  const rotulo = p ? `${p.codigo} — ${p.titulo}` : "esta pendência";
+  if(!confirm(`Excluir a pendência ${rotulo}?\n\nA exclusão é definitiva. Se a pendência só deixou de valer, prefira o status "Cancelada".`)) return;
+  try{
+    await api(`/pendencias/${editingPendenciaId}`, {method:"DELETE"});
+    await loadPendencias(); renderPendencias();
+    if(editingAtividadeId) refreshPendenciasAtividade();
+    closePendenciaModal(); toast("Pendência excluída.");
   }catch(e){}
 }
 

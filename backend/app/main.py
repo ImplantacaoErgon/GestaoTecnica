@@ -560,11 +560,17 @@ def preparar_fatura(data, projeto_id):
 
 
 def _proximo_codigo_pendencia(projeto_id):
-    """Código sequencial por projeto, formato "PND-001" — não há rota de
-    exclusão de pendência (mesmo padrão de riscos/marcos/requisitos, usa-se
-    status 'Cancelada' em vez de apagar), então contar linhas existentes é
-    seguro (nunca reaproveita um número já usado)."""
-    n = db.fetch_one(f"SELECT COUNT(*) AS n FROM pendencias WHERE projeto_id = {db.q(projeto_id)}")["n"]
+    """Código sequencial por projeto, formato "PND-001".
+
+    182ª rodada: com a exclusão de pendência, contar as linhas deixou de ser
+    seguro (apagar a PND-002 de 5 faria a próxima nascer PND-005 de novo e
+    bater no UNIQUE). Agora usa o MAIOR número já usado + 1 — o número de uma
+    pendência excluída do fim pode voltar a ser usado, mas nunca colide com
+    uma existente."""
+    n = db.fetch_one(
+        "SELECT COALESCE(MAX(substring(codigo FROM '([0-9]+)$')::int), 0) AS n "
+        f"FROM pendencias WHERE projeto_id = {db.q(projeto_id)}"
+    )["n"]
     return f"PND-{int(n) + 1:03d}"
 
 
@@ -4680,8 +4686,8 @@ def create_app():
 
     # --------------------------------------------------------------- pendências
     # 41ª rodada — ver preparar_pendencia() acima para as regras de validação.
-    # Sem rota de exclusão (mesmo padrão de riscos/marcos/requisitos) — usar
-    # status "Cancelada" em vez de apagar.
+    # 182ª rodada: exclusão liberada (botão "Excluir" no modal) — ver
+    # delete_pendencia abaixo.
     @app.get("/api/pendencias")
     def list_pendencias():
         pid = request.args.get("projeto_id")
@@ -4736,6 +4742,16 @@ def create_app():
         if not row:
             abort(404)
         return jsonify(row)
+
+    # 182ª rodada — pedido do usuário: "preciso de um botão para excluir uma
+    # pendência". Nenhuma tabela referencia pendencias por FK (anexos não
+    # cobrem pendência), então o DELETE é direto; delete_row grava a exclusão
+    # no log de auditoria com a foto do registro (recuperável pelo histórico).
+    @app.delete("/api/pendencias/<id>")
+    def delete_pendencia(id):
+        if not db.fetch_one(f"SELECT id FROM pendencias WHERE id = {db.q(id)}"):
+            return jsonify({"erro": "Pendência não encontrada."}), 404
+        return delete_row("pendencias", id)
 
     # 180ª rodada — PDF das pendências (botão "📄 Gerar PDF" da aba Pendências):
     # mesmos filtros da tela, ordenado por prioridade e depois pelas mais
