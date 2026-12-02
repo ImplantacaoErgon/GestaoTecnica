@@ -737,50 +737,12 @@ def dashboard(projeto_id, mesano=None):
         ORDER BY total_linhas DESC
     """)
 
-    # Cobertura de mapeamento — cruza com a parametrização de Rubricas do
-    # MESMO projeto (ignora o filtro de mês: parametrização não é mensal).
-    # 100ª rodada: mesma tolerância a zero à esquerda do carve-out acima
-    # (ver _codigo_igual_sql) — este cruzamento tinha o mesmo bug.
-    rubricas_parametrizadas_sem_uso = db.fetch_all(f"""
-        SELECT r.codigo_ergon AS codigo, MAX(r.nome_abreviado) AS nome, COUNT(*) AS linhas_parametrizadas
-        FROM rubricas r
-        WHERE r.projeto_id = {db.q(projeto_id)} AND r.status <> 'Excluída' AND r.codigo_ergon IS NOT NULL
-          AND NOT EXISTS (
-            SELECT 1 FROM comparacao_folha cf
-            WHERE cf.projeto_id = r.projeto_id AND {_codigo_igual_sql('cf.rubrica_ergon', 'r.codigo_ergon')}
-          )
-        GROUP BY r.codigo_ergon ORDER BY 1
-    """)
-    verbas_parametrizadas_sem_uso = db.fetch_all(f"""
-        SELECT r.verba_legado AS codigo, MAX(r.descricao_legado) AS nome, COUNT(*) AS linhas_parametrizadas
-        FROM rubricas r
-        WHERE r.projeto_id = {db.q(projeto_id)} AND r.status <> 'Excluída' AND r.verba_legado IS NOT NULL
-          AND NOT EXISTS (
-            SELECT 1 FROM comparacao_folha cf
-            WHERE cf.projeto_id = r.projeto_id AND {_codigo_igual_sql('cf.verba_consist', 'r.verba_legado')}
-          )
-        GROUP BY r.verba_legado ORDER BY 1
-    """)
-    rubricas_sem_parametrizacao = db.fetch_all(f"""
-        SELECT cf.rubrica_ergon AS codigo, MAX(cf.rubrica_nome_ergon) AS nome, COUNT(*) AS linhas
-        FROM comparacao_folha cf
-        WHERE cf.projeto_id = {db.q(projeto_id)} AND cf.rubrica_ergon IS NOT NULL
-          AND NOT EXISTS (
-            SELECT 1 FROM rubricas r
-            WHERE r.projeto_id = cf.projeto_id AND r.status <> 'Excluída' AND {_codigo_igual_sql('r.codigo_ergon', 'cf.rubrica_ergon')}
-          )
-        GROUP BY cf.rubrica_ergon ORDER BY linhas DESC
-    """)
-    verbas_sem_parametrizacao = db.fetch_all(f"""
-        SELECT cf.verba_consist AS codigo, MAX(cf.nomeabrev_consist) AS nome, COUNT(*) AS linhas
-        FROM comparacao_folha cf
-        WHERE cf.projeto_id = {db.q(projeto_id)} AND cf.verba_consist IS NOT NULL
-          AND NOT EXISTS (
-            SELECT 1 FROM rubricas r
-            WHERE r.projeto_id = cf.projeto_id AND r.status <> 'Excluída' AND {_codigo_igual_sql('r.verba_legado', 'cf.verba_consist')}
-          )
-        GROUP BY cf.verba_consist ORDER BY linhas DESC
-    """)
+    # 178ª rodada — pedido do usuário: retirar do Dashboard os quadros "Status da
+    # Rubrica × Situação", "Rubricas por Tema × Situação" e "Cobertura de
+    # mapeamento". As consultas deles (por_status_rubrica_x_situacao,
+    # por_tema_x_situacao e os 4 cruzamentos de cobertura) deixaram de rodar a
+    # cada carga do dashboard — as funções ficam no módulo, sem uso, caso o
+    # quadro volte.
 
     return {
         "geral": geral,
@@ -790,14 +752,6 @@ def dashboard(projeto_id, mesano=None):
         "total_combinacoes_empresa_rubrica": total_combinacoes_empresa_rubrica,
         "por_empresa": por_empresa,
         "por_rubrica_situacao": por_rubrica_situacao(projeto_id, mesano),
-        "por_status_rubrica_situacao": por_status_rubrica_x_situacao(projeto_id, mesano),
-        "por_tema_situacao": por_tema_x_situacao(projeto_id, mesano),
-        "cobertura_mapeamento": {
-            "rubricas_parametrizadas_sem_uso": rubricas_parametrizadas_sem_uso,
-            "verbas_parametrizadas_sem_uso": verbas_parametrizadas_sem_uso,
-            "rubricas_sem_parametrizacao": rubricas_sem_parametrizacao,
-            "verbas_sem_parametrizacao": verbas_sem_parametrizacao,
-        },
     }
 
 

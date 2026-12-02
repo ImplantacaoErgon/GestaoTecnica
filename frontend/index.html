@@ -204,9 +204,6 @@
      "parametrizada sem uso" (achado mais neutro/informativo) e tom âmbar
      nos dois de "usada sem parametrização" (achado que pede ação —
      levantamento pendente). */
-  .cfd-cobertura-grid{align-items:start;}
-  .cfd-cobertura-grid > div{min-width:0;}
-  .cfd-cobertura-grid table{min-width:0;}
   /* mesmo bug de CSS Grid (item não encolhe abaixo do min-content do
      filho), achado ao testar o ajuste acima: qualquer `.card` usado como
      coluna de `.grid-2` que tenha uma tabela grande dentro (ex.: "Comparação
@@ -216,9 +213,6 @@
      padrão e seguro do CSS Grid (`min-width:0` no item) — não muda nada
      visualmente quando já cabia, só corrige quando não cabia. */
   .grid-2 > .card{min-width:0;}
-  .cfd-cobertura-painel{border-radius:10px;padding:10px 12px 12px;}
-  .cfd-cobertura-painel--parametrizada{background:var(--accent-soft);}
-  .cfd-cobertura-painel--usada{background:var(--warn-soft);}
 
   /* 97ª rodada — pedido do usuário: estender a separação por cor pros
      demais quadros da aba Comparação Folha e da aba Dashboard Comparação
@@ -268,39 +262,6 @@
   .cfd-rubsit-table thead th{white-space:normal;word-break:break-word;line-height:1.25;font-size:9.5px;padding:6px 7px;max-width:85px;}
   .cfd-rubsit-table thead th:first-child{max-width:none;white-space:nowrap;}
   .cfd-rubsit-table tbody td,.cfd-rubsit-table tfoot td{padding:5px 7px;font-size:11.5px;}
-
-  /* 169ª rodada (continuação 7) — pedido do usuário (verbatim, depois de
-     ver a linha extra de % que a continuação 2 tinha criado): "esses % em
-     linha separada das quantidades não ficou legal, coloque ao lado de
-     quantidade e pinte as colunas Quantidade - % em cores diferentes para
-     não fica muito confuso". O % volta a ficar na MESMA célula da
-     quantidade (não mais numa linha própria abaixo), com cor própria
-     (var(--accent)) pra se distinguir visualmente do número principal sem
-     precisar de uma linha inteira a mais — ver .cfd-pivot-pct, usada em
-     cfdRenderStatusRubricaSituacao. */
-  .cfd-rubsit-table .cfd-pivot-pct{color:var(--accent);font-weight:600;font-size:10.5px;margin-left:3px;}
-
-  /* 169ª rodada (continuação 8) — pedido do usuário, depois de ver o
-     quadro "Status da Rubrica × Situação" com 10 colunas de situação lado
-     a lado: "pinte as colunas para uma visualização mais clara e fácil".
-     Aplicada via classe (cfdRenderStatusRubricaSituacao calcula qual
-     classe cada coluna leva, célula a célula, já que a ordem das colunas
-     de Situação é dinâmica — vem ordenada por total, não tem posição
-     fixa): a coluna "Não Divergente" (a leitura mais importante — é a
-     única situação "boa", todo o resto é algum tipo de divergência) ganha
-     um verde suave (var(--ok-soft)) do cabeçalho até o rodapé, pra pular
-     aos olhos; as demais colunas de situação alternam entre um cinza
-     suave (var(--surface-2)) e transparente, só pra marcar visualmente
-     onde uma coluna termina e a próxima começa (fica fácil "descer" o
-     olho por uma coluna sem contar casas); a coluna Total leva um azul
-     suave (var(--accent-soft)), consistente com a cor usada noutras
-     tabelas do site pra marcar a coluna de totais. Tons "soft" (já usados
-     em badges no resto do site) são claros o bastante pra não brigar com
-     o texto por cima, e têm par certo pro modo escuro via variável CSS —
-     não precisa de regra extra pra dark mode. */
-  .cfd-rubsit-table th.cfd-col-nd,.cfd-rubsit-table td.cfd-col-nd{background:var(--ok-soft);}
-  .cfd-rubsit-table th.cfd-col-alt,.cfd-rubsit-table td.cfd-col-alt{background:var(--surface-2);}
-  .cfd-rubsit-table th.cfd-col-total,.cfd-rubsit-table td.cfd-col-total{background:var(--accent-soft);}
 
   /* 155ª rodada — mesmo pedido da 154ª, agora pro quadro "Comparação por
      Tipo de Rubrica" (par ao lado de "% por Situação"): colunas como
@@ -1880,50 +1841,6 @@
         </table></div>
       </div>
     </div>
-    <!-- 169ª rodada (continuação) — pedido do usuário (verbatim): "crie um
-         quadro logo abaixo desses dois [% de comparação por Situação /
-         Comparação por Tipo de Rubrica] que apresenta a quantidade de
-         linhas por situação da rubrica (Em levantamento, enviada a Techne,
-         etc) X A situação da linha no Comparação (não divergente, consist a
-         maior, etc)." Diferente do quadro "📐 Rubricas × Situação" (152ª
-         rodada, logo abaixo deste), cujas LINHAS são códigos individuais de
-         Rubrica Ergon — aqui as linhas são o STATUS do funil de levantamento
-         da rubrica (rubricas.status). Cabeçalho e linhas via JS
-         (cfdRenderStatusRubricaSituacao) porque as colunas (Situação) são
-         dinâmicas, mesmo padrão do quadro vizinho. -->
-    <div class="card card--zona-azul" style="margin-top:14px;">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-        <h3>📋 Status da Rubrica × Situação da Comparação</h3>
-        <span class="muted" id="cfd-statussit-contagem" style="font-size:11.5px;"></span>
-      </div>
-      <div class="view-sub" style="margin-top:-6px;">Quantidade de linhas comparadas por status do funil de levantamento da rubrica (linha) e Situação da Comparação (coluna) — totais ao final de cada linha e de cada coluna.</div>
-      <div class="table-wrap"><table class="cfd-rubsit-table">
-        <thead id="cfd-statussit-thead"></thead>
-        <tbody id="cfd-statussit-tbody"></tbody>
-        <tfoot id="cfd-statussit-tfoot"></tfoot>
-      </table></div>
-    </div>
-    <!-- 169ª rodada (continuação 9) — pedido do usuário (verbatim): "elabore
-         um quadro nesta aba apresentando as rubricas por situação por tema,
-         esse tema pode ser analisado por vc pelo nome mais o Grupo de
-         cálculo". Não existe campo "tema" cadastrado em lugar nenhum — é uma
-         classificação deduzida (ver _classificar_tema_rubrica/_TEMA_REGRAS em
-         comparacao_folha.py, por palavras-chave no nome da rubrica + Grupo de
-         Cálculo). Mesmíssimo padrão visual das duas tabelas vizinhas
-         (cabeçalho/linhas via JS porque as colunas de Situação são
-         dinâmicas) — cfdRenderTemaSituacao. -->
-    <div class="card card--zona-azul" style="margin-top:14px;">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-        <h3>🏷️ Rubricas por Tema × Situação</h3>
-        <span class="muted" id="cfd-tema-contagem" style="font-size:11.5px;"></span>
-      </div>
-      <div class="view-sub" style="margin-top:-6px;">Quantidade de linhas comparadas por tema da rubrica (linha — classificação automática a partir do nome e do Grupo de Cálculo) e Situação da Comparação (coluna) — totais ao final de cada linha e de cada coluna. "Outros / Não classificado" reúne rubricas sem palavra-chave reconhecida.</div>
-      <div class="table-wrap"><table class="cfd-rubsit-table">
-        <thead id="cfd-tema-thead"></thead>
-        <tbody id="cfd-tema-tbody"></tbody>
-        <tfoot id="cfd-tema-tfoot"></tfoot>
-      </table></div>
-    </div>
     <!-- 152ª rodada — pedido do usuário (verbatim): "no dashboard de
          Comparação de folha gerar um quadro no padrão da imagem 1.
          Bidimensional relação das rubricas por situação e a quantidade de
@@ -1980,45 +1897,6 @@
         <thead><tr><th>Empresa</th><th>Linhas</th><th>Rubricas Ergon</th><th>Verbas Consist</th><th>% sem divergência</th></tr></thead>
         <tbody id="cfd-empresa-tbody"></tbody>
       </table></div>
-    </div>
-    <div class="card">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-        <h3>🎯 Cobertura de mapeamento (× parametrização de Rubricas)</h3>
-        <span class="muted" style="font-size:11.5px;" title="Cruza com a aba Rubricas (parametrização oficial de-para Ergon × legado). Rubricas com status Excluída não contam como parametrização válida.">ⓘ como funciona</span>
-      </div>
-      <div class="view-sub" style="margin-top:-6px;">Consultas pensadas pra apontar exatamente onde agir pra aumentar a convergência: código já parametrizado que nunca aparece na comparação (regra parada, ou de-para errado) e código que aparece na comparação sem nenhuma parametrização correspondente (rubrica nova, ainda não levantada, ou erro de código).</div>
-        <div class="grid-2 cfd-cobertura-grid" style="margin-top:10px;">
-          <div class="cfd-cobertura-painel cfd-cobertura-painel--parametrizada">
-            <h4 style="margin:0 0 6px;font-size:13px;">Rubricas Ergon parametrizadas sem uso na Comparação</h4>
-            <div class="table-wrap"><table>
-              <thead><tr><th>Código</th><th>Nome</th><th>Linhas parametrizadas</th></tr></thead>
-              <tbody id="cfd-rubricas-sem-uso-tbody"></tbody>
-            </table></div>
-          </div>
-          <div class="cfd-cobertura-painel cfd-cobertura-painel--parametrizada">
-            <h4 style="margin:0 0 6px;font-size:13px;">Verbas Consist parametrizadas sem uso na Comparação</h4>
-            <div class="table-wrap"><table>
-              <thead><tr><th>Código</th><th>Nome</th><th>Linhas parametrizadas</th></tr></thead>
-              <tbody id="cfd-verbas-sem-uso-tbody"></tbody>
-            </table></div>
-          </div>
-        </div>
-        <div class="grid-2 cfd-cobertura-grid" style="margin-top:14px;">
-          <div class="cfd-cobertura-painel cfd-cobertura-painel--usada">
-            <h4 style="margin:0 0 6px;font-size:13px;">Rubricas Ergon usadas na Comparação sem parametrização</h4>
-            <div class="table-wrap"><table>
-              <thead><tr><th>Código</th><th>Nome</th><th>Linhas na Comparação</th></tr></thead>
-              <tbody id="cfd-rubricas-sem-param-tbody"></tbody>
-            </table></div>
-          </div>
-          <div class="cfd-cobertura-painel cfd-cobertura-painel--usada">
-            <h4 style="margin:0 0 6px;font-size:13px;">Verbas Consist usadas na Comparação sem parametrização</h4>
-            <div class="table-wrap"><table>
-              <thead><tr><th>Código</th><th>Nome</th><th>Linhas na Comparação</th></tr></thead>
-              <tbody id="cfd-verbas-sem-param-tbody"></tbody>
-            </table></div>
-          </div>
-        </div>
     </div>
   </section>
 
@@ -12951,18 +12829,6 @@ function cfdMostrarAguardandoCompetencia(msg){
   $("cfd-rubsit-thead").innerHTML = `<tr><th>Rubrica Ergon</th><th>Total</th></tr>`;
   $("cfd-rubsit-tbody").innerHTML = `<tr class="empty-row"><td colspan="2">${esc(textoCelula)}</td></tr>`;
   $("cfd-rubsit-tfoot").innerHTML = "";
-  $("cfd-statussit-contagem").textContent = "";
-  $("cfd-statussit-thead").innerHTML = `<tr><th>Status da Rubrica</th><th>Total</th></tr>`;
-  $("cfd-statussit-tbody").innerHTML = `<tr class="empty-row"><td colspan="2">${esc(textoCelula)}</td></tr>`;
-  $("cfd-statussit-tfoot").innerHTML = "";
-  $("cfd-tema-contagem").textContent = "";
-  $("cfd-tema-thead").innerHTML = `<tr><th>Tema</th><th>Total</th></tr>`;
-  $("cfd-tema-tbody").innerHTML = `<tr class="empty-row"><td colspan="2">${esc(textoCelula)}</td></tr>`;
-  $("cfd-tema-tfoot").innerHTML = "";
-  $("cfd-rubricas-sem-uso-tbody").innerHTML = `<tr class="empty-row"><td colspan="3">${esc(textoCelula)}</td></tr>`;
-  $("cfd-verbas-sem-uso-tbody").innerHTML = `<tr class="empty-row"><td colspan="3">${esc(textoCelula)}</td></tr>`;
-  $("cfd-rubricas-sem-param-tbody").innerHTML = `<tr class="empty-row"><td colspan="3">${esc(textoCelula)}</td></tr>`;
-  $("cfd-verbas-sem-param-tbody").innerHTML = `<tr class="empty-row"><td colspan="3">${esc(textoCelula)}</td></tr>`;
   cfdAtualizarBotaoSalvar();
   // 148ª rodada — o painel de salvamentos agora pode mostrar "todas as
   // competências" independente do filtro principal (checkbox cfd-snap-todas)
@@ -12973,13 +12839,6 @@ function cfdMostrarAguardandoCompetencia(msg){
 
 function cfdMostrarBuscandoCompetenciaAtual(){
   cfdMostrarAguardandoCompetencia("🔄 Buscando a competência mais atual…");
-}
-
-function cfdListaCoberturaHtml(lista, campoLinhas, colspan){
-  if(!lista || !lista.length) return `<tr class="empty-row"><td colspan="${colspan}">Nenhum. 🎉</td></tr>`;
-  return lista.map(x=>`
-    <tr><td class="mono">${esc(x.codigo)}</td><td>${esc(x.nome||"—")}</td><td class="mono">${x[campoLinhas]}</td></tr>
-  `).join("");
 }
 
 // 152ª rodada — quadro "Rubricas × Situação" (ver view-comparacao-folha-dashboard
@@ -13010,113 +12869,6 @@ function cfdRenderRubricaSituacao(d){
     <td class="mono">${Number(d.total_geral||0).toLocaleString('pt-BR')}</td>
   </tr>`;
   $("cfd-rubsit-contagem").textContent = `${linhas.length.toLocaleString('pt-BR')} rubrica(s) × ${situacoes.length} situação(ões)`;
-}
-
-// 169ª rodada (continuação) — quadro "Status da Rubrica × Situação da
-// Comparação" (ver view-comparacao-folha-dashboard no HTML e
-// comparacao_folha.por_status_rubrica_x_situacao() no backend). Mesmo padrão
-// de cfdRenderRubricaSituacao (colunas de Situação dinâmicas), mas as linhas
-// são o status do funil de levantamento da rubrica, não o código da rubrica.
-// `d` é r.por_status_rubrica_situacao do retorno de GET /comparacao-folha/dashboard.
-function cfdRenderStatusRubricaSituacao(d){
-  const situacoes = d.situacoes || [];
-  const linhas = d.linhas || [];
-  if(!situacoes.length){
-    $("cfd-statussit-thead").innerHTML = `<tr><th>Status da Rubrica</th><th>Total</th></tr>`;
-    $("cfd-statussit-tbody").innerHTML = `<tr class="empty-row"><td colspan="2">Nenhum dado para esta competência.</td></tr>`;
-    $("cfd-statussit-tfoot").innerHTML = "";
-    $("cfd-statussit-contagem").textContent = "";
-    return;
-  }
-  // 169ª rodada (continuação 8) — pedido do usuário: "pinte as colunas para
-  // uma visualização mais clara e fácil". _cfdStatussitColClass() decide a
-  // cor de CADA coluna de situação (a ordem vem do backend por total
-  // decrescente, não é fixa — por isso a cor é calculada por nome/posição
-  // a cada render, não fica "grudada" numa posição de coluna): "Não
-  // Divergente" (a única situação "boa") sempre em verde suave, as demais
-  // alternam cinza suave/transparente só pra separar visualmente uma
-  // coluna da outra, e a coluna Total fica em azul suave. Ver CSS
-  // (.cfd-col-nd/.cfd-col-alt/.cfd-col-total) logo acima de .cfd-pivot-pct.
-  const _cfdStatussitColClass = (s, i) => s === "Não Divergente" ? "cfd-col-nd" : (i % 2 === 0 ? "cfd-col-alt" : "");
-  $("cfd-statussit-thead").innerHTML = `<tr><th>Status da Rubrica</th>${situacoes.map((s,i)=>`<th class="${_cfdStatussitColClass(s,i)}">${esc(s)}</th>`).join("")}<th class="cfd-col-total">Total</th></tr>`;
-  // 169ª rodada (continuação 7) — pedido do usuário (verbatim, depois de
-  // ver a linha "% da linha" da continuação 2): "esses % em linha separada
-  // das quantidades não ficou legal, coloque ao lado de quantidade e pinte
-  // as colunas Quantidade - % em cores diferentes para não fica muito
-  // confuso" — volta a ser UMA linha por status, com o % de cada Situação
-  // (sobre o total DAQUELA linha, mesmo raciocínio de por_tiporubr no
-  // backend) dentro da MESMA célula da quantidade, mas numa cor própria
-  // (.cfd-pivot-pct, ver CSS) pra não se confundir com o número principal.
-  $("cfd-statussit-tbody").innerHTML = linhas.map(l=>{
-    const rotulo = pill(l.status_rubrica, STATUS_RUBRICA_COLOR[l.status_rubrica]||"faint");
-    const total = Number(l.total||0);
-    const celulas = l.valores.map((v,i)=>{
-      const cls = _cfdStatussitColClass(situacoes[i], i);
-      const classAttr = cls ? ` class="mono ${cls}"` : ` class="mono"`;
-      if(!v) return `<td${classAttr}>—</td>`;
-      const pctHtml = total ? (()=>{
-        const pct = Math.round(1000 * v / total) / 10;
-        return ` <span class="cfd-pivot-pct">(${pct.toLocaleString('pt-BR', {minimumFractionDigits:1, maximumFractionDigits:1})}%)</span>`;
-      })() : "";
-      return `<td${classAttr}>${Number(v).toLocaleString('pt-BR')}${pctHtml}</td>`;
-    }).join("");
-    return `<tr><td>${rotulo}</td>${celulas}<td class="mono cfd-col-total"><strong>${total.toLocaleString('pt-BR')}</strong></td></tr>`;
-  }).join("");
-  const totaisColuna = d.totais_situacao || [];
-  $("cfd-statussit-tfoot").innerHTML = `<tr style="font-weight:600;background:var(--surface-2);border-top:2px solid var(--border);">
-    <td>Total</td>
-    ${totaisColuna.map((t,i)=>{
-      const cls = _cfdStatussitColClass(situacoes[i], i);
-      return `<td class="mono${cls?` ${cls}`:""}">${Number(t||0).toLocaleString('pt-BR')}</td>`;
-    }).join("")}
-    <td class="mono cfd-col-total">${Number(d.total_geral||0).toLocaleString('pt-BR')}</td>
-  </tr>`;
-  $("cfd-statussit-contagem").textContent = `${linhas.length.toLocaleString('pt-BR')} status × ${situacoes.length} situação(ões)`;
-}
-
-// 169ª rodada (continuação 9) — quadro "Rubricas por Tema × Situação" (ver
-// view-comparacao-folha-dashboard no HTML e comparacao_folha.por_tema_x_situacao()
-// no backend). Mesmíssimo padrão de cfdRenderStatusRubricaSituacao logo
-// acima (colunas de Situação dinâmicas, % inline na mesma célula, colunas
-// pintadas) — só troca o rótulo da linha (tema, em vez de status do
-// funil). `d` é r.por_tema_situacao do retorno de GET /comparacao-folha/dashboard.
-function cfdRenderTemaSituacao(d){
-  const situacoes = d.situacoes || [];
-  const linhas = d.linhas || [];
-  if(!situacoes.length){
-    $("cfd-tema-thead").innerHTML = `<tr><th>Tema</th><th>Total</th></tr>`;
-    $("cfd-tema-tbody").innerHTML = `<tr class="empty-row"><td colspan="2">Nenhum dado para esta competência.</td></tr>`;
-    $("cfd-tema-tfoot").innerHTML = "";
-    $("cfd-tema-contagem").textContent = "";
-    return;
-  }
-  const _cfdTemaColClass = (s, i) => s === "Não Divergente" ? "cfd-col-nd" : (i % 2 === 0 ? "cfd-col-alt" : "");
-  $("cfd-tema-thead").innerHTML = `<tr><th>Tema</th>${situacoes.map((s,i)=>`<th class="${_cfdTemaColClass(s,i)}">${esc(s)}</th>`).join("")}<th class="cfd-col-total">Total</th></tr>`;
-  $("cfd-tema-tbody").innerHTML = linhas.map(l=>{
-    const rotulo = pill(l.tema, "faint");
-    const total = Number(l.total||0);
-    const celulas = l.valores.map((v,i)=>{
-      const cls = _cfdTemaColClass(situacoes[i], i);
-      const classAttr = cls ? ` class="mono ${cls}"` : ` class="mono"`;
-      if(!v) return `<td${classAttr}>—</td>`;
-      const pctHtml = total ? (()=>{
-        const pct = Math.round(1000 * v / total) / 10;
-        return ` <span class="cfd-pivot-pct">(${pct.toLocaleString('pt-BR', {minimumFractionDigits:1, maximumFractionDigits:1})}%)</span>`;
-      })() : "";
-      return `<td${classAttr}>${Number(v).toLocaleString('pt-BR')}${pctHtml}</td>`;
-    }).join("");
-    return `<tr><td>${rotulo}</td>${celulas}<td class="mono cfd-col-total"><strong>${total.toLocaleString('pt-BR')}</strong></td></tr>`;
-  }).join("");
-  const totaisColuna = d.totais_situacao || [];
-  $("cfd-tema-tfoot").innerHTML = `<tr style="font-weight:600;background:var(--surface-2);border-top:2px solid var(--border);">
-    <td>Total</td>
-    ${totaisColuna.map((t,i)=>{
-      const cls = _cfdTemaColClass(situacoes[i], i);
-      return `<td class="mono${cls?` ${cls}`:""}">${Number(t||0).toLocaleString('pt-BR')}</td>`;
-    }).join("")}
-    <td class="mono cfd-col-total">${Number(d.total_geral||0).toLocaleString('pt-BR')}</td>
-  </tr>`;
-  $("cfd-tema-contagem").textContent = `${linhas.length.toLocaleString('pt-BR')} tema(s) × ${situacoes.length} situação(ões)`;
 }
 
 // 169ª rodada (continuação) — pedido do usuário (print do quadro "Top
@@ -13281,14 +13033,6 @@ async function cfdCarregarDados(){
     </tr>`).join("") : `<tr class="empty-row"><td colspan="5">Nenhum dado para esta competência.</td></tr>`;
 
   cfdRenderRubricaSituacao(r.por_rubrica_situacao || {});
-  cfdRenderStatusRubricaSituacao(r.por_status_rubrica_situacao || {});
-  cfdRenderTemaSituacao(r.por_tema_situacao || {});
-
-  const cob = r.cobertura_mapeamento || {};
-  $("cfd-rubricas-sem-uso-tbody").innerHTML = cfdListaCoberturaHtml(cob.rubricas_parametrizadas_sem_uso, "linhas_parametrizadas", 3);
-  $("cfd-verbas-sem-uso-tbody").innerHTML = cfdListaCoberturaHtml(cob.verbas_parametrizadas_sem_uso, "linhas_parametrizadas", 3);
-  $("cfd-rubricas-sem-param-tbody").innerHTML = cfdListaCoberturaHtml(cob.rubricas_sem_parametrizacao, "linhas", 3);
-  $("cfd-verbas-sem-param-tbody").innerHTML = cfdListaCoberturaHtml(cob.verbas_sem_parametrizacao, "linhas", 3);
 }
 
 function wireComparacaoFolhaDashboard(){
