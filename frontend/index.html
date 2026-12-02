@@ -1841,6 +1841,26 @@
         </table></div>
       </div>
     </div>
+    <!-- 84ª rodada: quadro "Top divergências por Empresa × Rubrica Ergon" —
+         pedido do usuário original era um quadro com TODAS as combinações
+         de empresa×rubrica, e um segundo quadro ainda mais granular
+         (empresa×rubrica×situação). Como uma combinação empresa×rubrica
+         pode chegar a milhares de linhas, decidido com o usuário
+         (AskUserQuestion) virar só as PIORES (mais divergência), ordenadas,
+         com o segundo quadro substituído por um drill-down ao clicar (ver
+         cfdAbrirDetalheEmpresaRubrica abaixo) em vez de uma segunda tabela
+         estática gigante. -->
+    <div class="card card--zona-ambar" style="margin-top:14px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+        <h3>🎯 Top divergências por Empresa × Rubrica Ergon</h3>
+        <span class="muted" id="cfd-emprub-contagem" style="font-size:11.5px;"></span>
+      </div>
+      <div class="view-sub" style="margin-top:-6px;">Combinações com Vantagem primeiro, depois Desconto (dentro de cada grupo, as com mais linhas divergentes primeiro) — onde focar o esforço de correção. Clique numa linha para ver o detalhe (por situação) na aba Comparação Folha.</div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Empresa</th><th title="Tipo de Rubrica">T.R.</th><th>Rubrica Ergon</th><th>Situação</th><th>Total</th><th>Convergente</th><th>Divergente</th><th>% Converge</th><th>%Diverge</th></tr></thead>
+        <tbody id="cfd-emprub-tbody"></tbody>
+      </table></div>
+    </div>
     <!-- 152ª rodada — pedido do usuário (verbatim): "no dashboard de
          Comparação de folha gerar um quadro no padrão da imagem 1.
          Bidimensional relação das rubricas por situação e a quantidade de
@@ -1868,26 +1888,6 @@
         <thead id="cfd-rubsit-thead"></thead>
         <tbody id="cfd-rubsit-tbody"></tbody>
         <tfoot id="cfd-rubsit-tfoot"></tfoot>
-      </table></div>
-    </div>
-    <!-- 84ª rodada: quadro "Top divergências por Empresa × Rubrica Ergon" —
-         pedido do usuário original era um quadro com TODAS as combinações
-         de empresa×rubrica, e um segundo quadro ainda mais granular
-         (empresa×rubrica×situação). Como uma combinação empresa×rubrica
-         pode chegar a milhares de linhas, decidido com o usuário
-         (AskUserQuestion) virar só as PIORES (mais divergência), ordenadas,
-         com o segundo quadro substituído por um drill-down ao clicar (ver
-         cfdAbrirDetalheEmpresaRubrica abaixo) em vez de uma segunda tabela
-         estática gigante. -->
-    <div class="card card--zona-ambar">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-        <h3>🎯 Top divergências por Empresa × Rubrica Ergon</h3>
-        <span class="muted" id="cfd-emprub-contagem" style="font-size:11.5px;"></span>
-      </div>
-      <div class="view-sub" style="margin-top:-6px;">Combinações com Vantagem primeiro, depois Desconto (dentro de cada grupo, as com mais linhas divergentes primeiro) — onde focar o esforço de correção. Clique numa linha para ver o detalhe (por situação) na aba Comparação Folha.</div>
-      <div class="table-wrap"><table>
-        <thead><tr><th>Empresa</th><th title="Tipo de Rubrica">T.R.</th><th>Rubrica Ergon</th><th>Situação</th><th>Total</th><th>Convergente</th><th>Divergente</th><th>% Converge</th><th>%Diverge</th></tr></thead>
-        <tbody id="cfd-emprub-tbody"></tbody>
       </table></div>
     </div>
     <div class="card card--zona-verde">

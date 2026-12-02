@@ -451,7 +451,7 @@ def consulta_dinamica(projeto_id, mesano=None, tipo_comparacao=None, empresa=Non
 # 84ª rodada — teto do quadro "Top divergências por Empresa × Rubrica Ergon"
 # (ver dashboard() abaixo): decidido com o usuário que esse quadro mostra só
 # as piores combinações, não a lista inteira (que pode chegar a milhares).
-LIMITE_EMPRESA_RUBRICA = 25
+LIMITE_EMPRESA_RUBRICA = 35  # 178ª rodada: era 25 (pedido do usuário)
 
 # ---- Dashboard de Convergência (65ª rodada) ----
 # Consultas pensadas pra nortear o trabalho de aumentar a convergência entre
@@ -662,7 +662,7 @@ def dashboard(projeto_id, mesano=None):
     # correção que uma com 2 linhas 100% divergentes), limitadas às
     # LIMITE_EMPRESA_RUBRICA piores. `COUNT(*) OVER()` (antes do LIMIT, veja
     # o CTE) devolve quantas combinações COM divergência existem ao todo,
-    # pro front-end poder dizer "mostrando 25 de N" em vez de dar a entender
+    # pro front-end poder dizer "mostrando 35 de N" em vez de dar a entender
     # que aquela é a lista completa.
     #
     # O segundo quadro pedido (por Situação) virou um DRILL-DOWN em vez de
