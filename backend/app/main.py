@@ -12,7 +12,7 @@ from datetime import datetime, date, timedelta
 
 from flask import Flask, request, jsonify, send_from_directory, send_file, abort, session
 
-from . import db, cpm, tr_parser, cronograma_import, cronograma_versoes, cronograma_replanejamento, cronograma_edicao_lote, cronograma_renumeracao, cronograma_anomalias, cronograma_export, cronograma_export_xml, cronograma_export_monday, cronograma_comparacao, relatorio_executivo, relatorio_pdf, dashboard_pdf, auth, minhas_atividades, relatorio_atividades, manuais, auditoria, rubricas_import, rubricas_reconciliacao, rubricas_depara_analise, drive_rubricas, rubricas_auto_update, comparacao_folha, comparacao_folha_import, comparacao_folha_dashboard_snapshots, comparacao_folha_rubrica_situacao_export, google_drive, migracao_quadro_export, requisitos_ia, migracao_rejeicoes, migracao_rejeicoes_import, ciclos_migracao_import, pendencias_pdf
+from . import db, cpm, tr_parser, cronograma_import, cronograma_versoes, cronograma_replanejamento, cronograma_edicao_lote, cronograma_renumeracao, cronograma_anomalias, cronograma_export, cronograma_export_xml, cronograma_export_monday, cronograma_comparacao, relatorio_executivo, relatorio_pdf, dashboard_pdf, auth, minhas_atividades, relatorio_atividades, manuais, auditoria, rubricas_import, rubricas_reconciliacao, rubricas_depara_analise, drive_rubricas, rubricas_auto_update, comparacao_folha, comparacao_folha_import, comparacao_folha_dashboard_snapshots, comparacao_folha_rubrica_situacao_export, google_drive, migracao_quadro_export, requisitos_ia, migracao_rejeicoes, migracao_rejeicoes_import, ciclos_migracao_import, pendencias_pdf, folha_fichas, folha_fichas_import
 
 UPLOAD_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "uploads")
 FRONTEND_DIR = os.environ.get(
@@ -4022,6 +4022,230 @@ def create_app():
             mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             as_attachment=True, download_name=nome_arquivo,
         )
+
+
+    # -------------------------------------------------- Comparar Fichas (180ª rodada)
+    # Aba "Comparar Fichas" do menu Folha de Pagamento — ver app/folha_fichas.py
+    # (motor) e app/folha_fichas_import.py (entradas). As fichas financeiras
+    # chegam do NAVEGADOR já filtradas, em lotes (o CSV cru do Consist tem
+    # 225 MB — não passa por um servidor de 512 MB): iniciar -> N x lote ->
+    # concluir; depois processar (thread em segundo plano, andamento em
+    # ff_cargas, mesmo padrão das cargas da Comparação Folha).
+    def _ff_pid():
+        pid = request.args.get("projeto_id") or (request.get_json(silent=True) or {}).get("projeto_id") or request.form.get("projeto_id")
+        if not pid:
+            raise folha_fichas.FolhaFichasError("projeto_id é obrigatório")
+        return pid
+
+    def _ff_resposta_erro(e):
+        msg = str(e)
+        if 'relation "ff_' in msg and "does not exist" in msg:
+            return jsonify({"erro": "As tabelas da aba Comparar Fichas ainda não existem no banco — rode db/migration_049_folha_fichas.sql no Supabase."}), 503
+        if isinstance(e, (folha_fichas.FolhaFichasError, folha_fichas_import.FolhaFichasImportError)):
+            return jsonify({"erro": msg}), 400
+        raise e
+
+    @app.get("/api/folha-fichas/estado")
+    def folha_fichas_estado():
+        try:
+            pid = _ff_pid()
+            return jsonify({**folha_fichas.estado_cargas(pid), "competencias": folha_fichas.competencias(pid)})
+        except (db.DbError, folha_fichas.FolhaFichasError) as e:
+            return _ff_resposta_erro(e)
+
+    @app.post("/api/folha-fichas/depara")
+    def folha_fichas_depara():
+        file = request.files.get("file")
+        try:
+            pid = _ff_pid()
+            if not file:
+                return jsonify({"erro": "Selecione o arquivo do de-para."}), 400
+            resultado = folha_fichas_import.importar_depara(pid, file.read(), file.filename)
+        except (db.DbError, folha_fichas.FolhaFichasError, folha_fichas_import.FolhaFichasImportError) as e:
+            return _ff_resposta_erro(e)
+        usuario = auth.buscar_usuario_publico(session.get("usuario_id")) or {}
+        auditoria.registrar_evento_manual(
+            "edicao", f"Atualizou o de-para de verbas da aba Comparar Fichas ({resultado['linhas']} linhas, arquivo \"{file.filename}\")",
+            entidade="folha_fichas_depara", entidade_rotulo=file.filename, projeto_id=pid, sensivel=False,
+            usuario_id=usuario.get("id"), usuario_nome=usuario.get("nome"), usuario_email=usuario.get("email"))
+        return jsonify(resultado)
+
+    @app.post("/api/folha-fichas/fontes")
+    def folha_fichas_fontes():
+        file = request.files.get("file")
+        try:
+            pid = _ff_pid()
+            if not file:
+                return jsonify({"erro": "Selecione o zip dos fontes da folha."}), 400
+            resultado = folha_fichas_import.importar_fontes(pid, file.read(), file.filename)
+        except (db.DbError, folha_fichas.FolhaFichasError, folha_fichas_import.FolhaFichasImportError) as e:
+            return _ff_resposta_erro(e)
+        return jsonify(resultado)
+
+    @app.post("/api/folha-fichas/carga/iniciar")
+    def folha_fichas_carga_iniciar():
+        d = request.get_json(silent=True) or {}
+        try:
+            pid = _ff_pid()
+            lado = d.get("lado")
+            if lado not in ("consist", "ergon"):
+                return jsonify({"erro": "Lado inválido (consist ou ergon)."}), 400
+            mesano = folha_fichas.normalizar_mesano(d.get("mesano"))
+            usuario = auth.buscar_usuario_publico(session.get("usuario_id")) or {}
+            folha_fichas_import.apagar_lado(pid, mesano, lado)
+            # a comparação anterior desta competência deixa de valer (os dados mudaram)
+            db.execute(f"DELETE FROM ff_grupos WHERE projeto_id = {db.q(pid)} AND mesano = {db.q(mesano)}::date; "
+                       f"DELETE FROM ff_pessoas WHERE projeto_id = {db.q(pid)} AND mesano = {db.q(mesano)}::date", timeout=300)
+            carga = db.execute_returning_one(
+                "INSERT INTO ff_cargas (projeto_id, mesano, lado, nome_arquivo, linhas_total, iniciado_por_nome) "
+                f"VALUES ({db.q(pid)}, {db.q(mesano)}, {db.q(lado)}, {db.q(d.get('nome_arquivo'))}, "
+                f"{db.q(d.get('linhas_total'))}, {db.q(usuario.get('nome'))}) RETURNING *")
+            return jsonify(carga), 201
+        except (db.DbError, folha_fichas.FolhaFichasError, folha_fichas_import.FolhaFichasImportError) as e:
+            return _ff_resposta_erro(e)
+
+    @app.post("/api/folha-fichas/carga/<carga_id>/lote")
+    def folha_fichas_carga_lote(carga_id):
+        try:
+            carga = db.fetch_one(f"SELECT * FROM ff_cargas WHERE id = {db.q(carga_id)}")
+            if not carga or carga["status"] != "em_andamento":
+                return jsonify({"erro": "Carga não encontrada ou já encerrada."}), 404
+            n = folha_fichas_import.inserir_lote(
+                carga["projeto_id"], carga["mesano"], carga["lado"], request.get_data(),
+                comprimido=request.headers.get("X-Gzip") == "1")
+            db.execute(f"UPDATE ff_cargas SET linhas = linhas + {int(n)} WHERE id = {db.q(carga_id)}")
+            return jsonify({"linhas": n})
+        except (db.DbError, folha_fichas.FolhaFichasError, folha_fichas_import.FolhaFichasImportError) as e:
+            try:
+                db.execute(f"UPDATE ff_cargas SET status = 'erro', mensagem_erro = {db.q(str(e)[:500])}, concluido_em = now() "
+                           f"WHERE id = {db.q(carga_id)} AND status = 'em_andamento'")
+            except Exception:
+                pass
+            return _ff_resposta_erro(e)
+
+    @app.post("/api/folha-fichas/carga/<carga_id>/concluir")
+    def folha_fichas_carga_concluir(carga_id):
+        d = request.get_json(silent=True) or {}
+        ok = d.get("ok", True)
+        try:
+            db.execute(
+                f"UPDATE ff_cargas SET status = {db.q('concluido' if ok else 'erro')}, concluido_em = now(), "
+                f"mensagem_erro = {db.q(None if ok else (d.get('mensagem') or 'Interrompida no navegador.'))}, "
+                f"avisos = {db.q(json.dumps(d.get('avisos') or []))}::jsonb "
+                f"WHERE id = {db.q(carga_id)} AND status = 'em_andamento'")
+            return jsonify(db.fetch_one(f"SELECT * FROM ff_cargas WHERE id = {db.q(carga_id)}"))
+        except db.DbError as e:
+            return _ff_resposta_erro(e)
+
+    def _ff_processar_thread(carga_id, pid, mesano, usuario):
+        def _prog(i, n):
+            try:
+                db.execute(f"UPDATE ff_cargas SET linhas = {int(i)}, linhas_total = {int(n)} WHERE id = {db.q(carga_id)}")
+            except Exception:
+                pass
+        try:
+            totais = folha_fichas.processar(pid, mesano, ao_progredir=_prog)
+            aviso = f"{totais['pessoas']} servidores, {totais['grupos']} grupos comparados"
+            db.execute(f"UPDATE ff_cargas SET status = 'concluido', concluido_em = now(), "
+                       f"avisos = {db.q(json.dumps([aviso]))}::jsonb WHERE id = {db.q(carga_id)}")
+            auditoria.registrar_evento_manual(
+                "edicao", f"Processou a comparação de fichas da competência {mesano[:7]} ({totais['pessoas']} servidores)",
+                entidade="folha_fichas", entidade_rotulo=mesano[:7], projeto_id=pid, sensivel=False,
+                usuario_id=usuario.get("id"), usuario_nome=usuario.get("nome"), usuario_email=usuario.get("email"))
+        except Exception as e:
+            print("[folha_fichas] falha ao processar:", flush=True)
+            traceback.print_exc()
+            try:
+                db.execute(f"UPDATE ff_cargas SET status = 'erro', concluido_em = now(), "
+                           f"mensagem_erro = {db.q(str(e)[:800])} WHERE id = {db.q(carga_id)}")
+            except Exception:
+                pass
+
+    @app.post("/api/folha-fichas/processar")
+    def folha_fichas_processar():
+        d = request.get_json(silent=True) or {}
+        try:
+            pid = _ff_pid()
+            mesano = folha_fichas.normalizar_mesano(d.get("mesano"))
+            ativa = db.fetch_one(
+                "SELECT id, criado_em FROM ff_cargas "
+                f"WHERE projeto_id = {db.q(pid)} AND lado = 'processamento' AND status = 'em_andamento' "
+                "AND criado_em > now() - interval '3 hours' LIMIT 1")
+            if ativa:
+                return jsonify({"erro": "Já existe um processamento em andamento para este projeto — aguarde terminar."}), 409
+            db.execute(f"UPDATE ff_cargas SET status = 'erro', mensagem_erro = 'Processo interrompido (reinício do servidor).', concluido_em = now() "
+                       f"WHERE projeto_id = {db.q(pid)} AND lado = 'processamento' AND status = 'em_andamento'")
+            usuario = auth.buscar_usuario_publico(session.get("usuario_id")) or {}
+            carga = db.execute_returning_one(
+                "INSERT INTO ff_cargas (projeto_id, mesano, lado, nome_arquivo, iniciado_por_nome) "
+                f"VALUES ({db.q(pid)}, {db.q(mesano)}, 'processamento', 'comparação', {db.q(usuario.get('nome'))}) RETURNING *")
+            threading.Thread(target=_ff_processar_thread, args=(carga["id"], pid, mesano, usuario), daemon=True).start()
+            return jsonify(carga), 202
+        except (db.DbError, folha_fichas.FolhaFichasError) as e:
+            return _ff_resposta_erro(e)
+
+    @app.get("/api/folha-fichas/cargas/<carga_id>")
+    def folha_fichas_carga_status(carga_id):
+        try:
+            c = db.fetch_one(f"SELECT * FROM ff_cargas WHERE id = {db.q(carga_id)}")
+            return jsonify(c) if c else (jsonify({"erro": "Carga não encontrada."}), 404)
+        except db.DbError as e:
+            return _ff_resposta_erro(e)
+
+    @app.get("/api/folha-fichas/resumo")
+    def folha_fichas_resumo():
+        try:
+            return jsonify(folha_fichas.resumo(_ff_pid(), request.args.get("mesano")))
+        except (db.DbError, folha_fichas.FolhaFichasError) as e:
+            return _ff_resposta_erro(e)
+
+    @app.get("/api/folha-fichas/ranking")
+    def folha_fichas_ranking():
+        try:
+            return jsonify({"itens": folha_fichas.ranking_rubricas(
+                _ff_pid(), request.args.get("mesano"), limite=int(request.args.get("limite") or 40),
+                situacao=request.args.get("situacao") or None, causa=request.args.get("causa") or None,
+                escopo=request.args.get("escopo") or "divergencias")})
+        except (db.DbError, folha_fichas.FolhaFichasError) as e:
+            return _ff_resposta_erro(e)
+
+    @app.get("/api/folha-fichas/pessoas")
+    def folha_fichas_pessoas():
+        a = request.args
+        try:
+            return jsonify(folha_fichas.listar_pessoas(
+                _ff_pid(), a.get("mesano"), q=a.get("q") or None, empresa=a.get("empresa") or None,
+                presenca=a.get("presenca") or None, situacao=a.get("situacao") or None, chave=a.get("chave") or None,
+                so_divergentes=(a.get("so_divergentes", "1") != "0"), ordem=a.get("ordem") or "soma",
+                pagina=int(a.get("pagina") or 1), tamanho=int(a.get("tamanho") or 50)))
+        except (db.DbError, folha_fichas.FolhaFichasError) as e:
+            return _ff_resposta_erro(e)
+
+    @app.get("/api/folha-fichas/contracheque")
+    def folha_fichas_contracheque():
+        try:
+            return jsonify(folha_fichas.contracheque(_ff_pid(), request.args.get("mesano"), request.args.get("pessoa_id") or ""))
+        except (db.DbError, folha_fichas.FolhaFichasError) as e:
+            return _ff_resposta_erro(e)
+
+    @app.get("/api/folha-fichas/exportar")
+    def folha_fichas_exportar():
+        try:
+            pid = _ff_pid()
+            mesano = folha_fichas.normalizar_mesano(request.args.get("mesano"))
+            buf = folha_fichas.exportar_xlsx(pid, mesano)
+        except (db.DbError, folha_fichas.FolhaFichasError) as e:
+            return _ff_resposta_erro(e)
+        return send_file(buf, mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                         as_attachment=True, download_name=f"comparar-fichas-{mesano[:7]}.xlsx")
+
+    @app.delete("/api/folha-fichas/competencia")
+    def folha_fichas_apagar_competencia():
+        try:
+            folha_fichas.apagar_competencia(_ff_pid(), request.args.get("mesano"))
+            return jsonify({"ok": True})
+        except (db.DbError, folha_fichas.FolhaFichasError) as e:
+            return _ff_resposta_erro(e)
 
     # ------------------------------------------------------------------ marcos
     @app.get("/api/marcos")

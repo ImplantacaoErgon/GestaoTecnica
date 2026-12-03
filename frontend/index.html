@@ -352,6 +352,47 @@
   /* ---- trecho de manual com termos de busca destacados (Analisar Requisitos) ---- */
   .ref-trecho mark{background:#fde68a;color:#1a1a1a;padding:0 2px;border-radius:3px;}
 
+  /* ---- 180ª rodada: Comparar Fichas ---- */
+
+  /* ---- 180ª rodada — aba "Comparar Fichas" (menu Folha de Pagamento) ---- */
+  .ff-slots{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px;margin:10px 0 14px;}
+  .ff-slot{border:1px solid var(--border);border-radius:10px;padding:12px 14px;background:var(--surface-2);display:flex;flex-direction:column;gap:6px;}
+  .ff-slot-t{font-weight:700;font-size:13px;}
+  .ff-slot .btn{align-self:flex-start;cursor:pointer;}
+  .ff-slot-ok{border-color:var(--ok);}
+  .ff-prog{height:7px;background:var(--border);border-radius:4px;overflow:hidden;}
+  .ff-prog > div{height:100%;width:0;background:var(--accent);transition:width .2s;}
+  .ff-abas{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--border);margin:6px 0 14px;}
+  .ff-abas button{background:transparent;border:none;padding:9px 13px;font-size:13px;font-weight:600;color:var(--text-muted);cursor:pointer;font-family:inherit;border-bottom:2px solid transparent;}
+  .ff-abas button.active{color:var(--accent-strong);border-bottom-color:var(--accent);}
+  .ff-barra{display:grid;grid-template-columns:230px 1fr 130px;gap:10px;align-items:center;padding:4px 0;font-size:12.5px;cursor:pointer;}
+  .ff-barra:hover{background:var(--surface-2);}
+  .ff-barra .ff-track{height:10px;background:var(--surface-2);border-radius:5px;overflow:hidden;}
+  .ff-barra .ff-track > div{height:100%;border-radius:5px;}
+  .ff-num{font-family:'IBM Plex Mono',ui-monospace,monospace;text-align:right;white-space:nowrap;}
+  .ff-pos{color:var(--accent);} .ff-neg{color:var(--danger);}
+  table.ff-tab{min-width:0;}
+  table.ff-tab td,table.ff-tab th{padding:6px 9px;font-size:12.5px;}
+  table.ff-tab tbody tr.ff-click{cursor:pointer;} table.ff-tab tbody tr.ff-click:hover{background:var(--surface-2);}
+  /* contracheque lado a lado */
+  .ff-cc-wrap{overflow:auto;border:1px solid var(--border);border-radius:10px;background:var(--surface);}
+  table.ff-cc{min-width:980px;width:100%;border-collapse:collapse;}
+  table.ff-cc th{position:sticky;top:0;background:var(--surface-2);z-index:1;font-size:11px;text-transform:uppercase;letter-spacing:.04em;padding:7px 9px;text-align:left;white-space:nowrap;}
+  table.ff-cc td{padding:5px 9px;font-size:12.5px;border-top:1px solid var(--border);vertical-align:top;}
+  table.ff-cc .ff-lado-c{background:color-mix(in srgb,var(--accent-soft) 55%,transparent);}
+  table.ff-cc .ff-lado-e{background:color-mix(in srgb,var(--ok-soft) 45%,transparent);}
+  table.ff-cc td.ff-mid{text-align:center;width:150px;border-left:2px solid var(--border);border-right:2px solid var(--border);background:var(--surface);}
+  table.ff-cc tr.ff-sec td{background:var(--surface-2);font-weight:700;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-muted);}
+  table.ff-cc tr.ff-tot td{font-weight:700;border-top:2px solid var(--border);}
+  table.ff-cc tr.ff-div td.ff-lado-c, table.ff-cc tr.ff-div td.ff-lado-e{box-shadow:inset 0 0 0 999px color-mix(in srgb,var(--warn-soft) 70%,transparent);}
+  table.ff-cc tr.ff-why td{background:var(--surface-2);font-size:12.5px;line-height:1.5;}
+  .ff-why-box ul{margin:4px 0 4px 18px;padding:0;} .ff-why-box li{margin:3px 0;}
+  .ff-cod{font-family:'IBM Plex Mono',ui-monospace,monospace;color:var(--text-muted);}
+  .ff-fonte{max-height:60vh;overflow:auto;background:var(--surface-2);border:1px solid var(--border);border-radius:8px;padding:10px;font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:11.5px;white-space:pre;}
+  .ff-chip{display:inline-block;font-size:11px;padding:2px 8px;border-radius:999px;background:var(--surface-2);border:1px solid var(--border);margin:2px 3px 2px 0;cursor:pointer;}
+  .ff-chip:hover{border-color:var(--accent);}
+  @media (max-width:760px){.ff-barra{grid-template-columns:1fr;gap:2px;}}
+
   /* ---- minhas atividades (grade semanal) ---- */
   table.ma-table{min-width:760px;}
   table.ma-table td.ma-atividade{min-width:220px;}
@@ -959,7 +1000,7 @@
         </div>
       </div>
       <div class="tab-group" data-group>
-        <button type="button" class="tab-group-trigger" data-views="rubricas,rubricas-empresa,comparacao-folha,comparacao-folha-dashboard">💰 Folha de Pagamento <span class="caret">▾</span></button>
+        <button type="button" class="tab-group-trigger" data-views="rubricas,rubricas-empresa,comparacao-folha,comparacao-folha-dashboard,folha-fichas">💰 Folha de Pagamento <span class="caret">▾</span></button>
         <div class="tab-group-menu">
           <button data-view="rubricas">🧾 Rubricas</button>
           <!-- 169ª rodada — pedido do usuário (verbatim): "preciso criar uma
@@ -969,6 +1010,8 @@
           <button data-view="comparacao-folha">⚖️ Comparação Folha</button>
           <!-- 65ª rodada: aba dedicada de convergência — ver view-comparacao-folha-dashboard -->
           <button data-view="comparacao-folha-dashboard">📊 Dashboard Comparação</button>
+          <!-- 180ª rodada: compara as fichas financeiras cruas (Consist × Ergon) — ver view-folha-fichas -->
+          <button data-view="folha-fichas">🔬 Comparar Fichas</button>
         </div>
       </div>
       <div class="tab-group" data-group>
@@ -1899,6 +1942,121 @@
       </table></div>
     </div>
   </section>
+
+  <!-- ============ COMPARAR FICHAS (180ª rodada) ============ -->
+  <!-- Pedido do usuário (verbatim): "construa no menu Folha de pagamento uma
+       nova aba que faça essa comparação entre as fichas financeiras de forma
+       inteligente, que apresente os dois contracheques lado a lado e que
+       analise as diferenças." Motor em app/folha_fichas.py; tabelas ff_* em
+       db/migration_049_folha_fichas.sql. -->
+  <section class="view" id="view-folha-fichas">
+    <h2 class="view-title">🔬 Comparar Fichas</h2>
+    <div class="view-sub">Compara a ficha financeira do Consist (legado) com a do Ergon, servidor a servidor — com os dois contracheques lado a lado e um diagnóstico da causa de cada diferença. Verbas e rubricas que se relacionam pelo de-para (1→N e N→1) são comparadas pela <b>soma do grupo</b>, não uma a uma.</div>
+
+    <details class="card" id="ff-entrada" open>
+      <summary style="cursor:pointer;font-weight:700;">📥 Dados de entrada</summary>
+      <div class="view-sub" style="margin-top:8px;">O arquivo do Consist é grande (centenas de MB): o próprio navegador lê o CSV, descarta as linhas de base de cálculo e envia só proventos e descontos. Nada do arquivo original fica guardado.</div>
+      <div class="ff-slots">
+        <div class="ff-slot" id="ff-slot-depara">
+          <div class="ff-slot-t">1 · De-para de verbas</div>
+          <div class="muted" id="ff-depara-status">Nenhum de-para carregado.</div>
+          <label class="btn secondary small">📂 Escolher CSV do de-para<input type="file" id="ff-depara-file" accept=".csv,.txt" hidden></label>
+          <div class="muted">Vale para todas as competências até ser reenviado.</div>
+        </div>
+        <div class="ff-slot" id="ff-slot-fontes">
+          <div class="ff-slot-t">2 · Fontes da folha (opcional)</div>
+          <div class="muted" id="ff-fontes-status">Nenhum fonte carregado.</div>
+          <label class="btn secondary small">📂 Escolher .zip dos fontes<input type="file" id="ff-fontes-file" accept=".zip,.cpp" hidden></label>
+          <div class="muted">Usado para explicar por que uma rubrica não foi calculada (atributos e condições da fórmula).</div>
+        </div>
+        <div class="ff-slot" id="ff-slot-consist">
+          <div class="ff-slot-t">3 · Ficha financeira do Consist</div>
+          <div class="muted" id="ff-consist-status">Aguardando arquivo.</div>
+          <label class="btn secondary small">📂 Escolher CSV do Consist<input type="file" id="ff-consist-file" accept=".csv,.txt" hidden></label>
+          <div class="ff-prog"><div id="ff-consist-prog"></div></div>
+        </div>
+        <div class="ff-slot" id="ff-slot-ergon">
+          <div class="ff-slot-t">4 · Ficha financeira do Ergon</div>
+          <div class="muted" id="ff-ergon-status">Aguardando arquivo.</div>
+          <label class="btn secondary small">📂 Escolher CSV do Ergon<input type="file" id="ff-ergon-file" accept=".csv,.txt" hidden></label>
+          <div class="ff-prog"><div id="ff-ergon-prog"></div></div>
+        </div>
+      </div>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+        <button class="btn" id="ff-processar" disabled>▶ Processar comparação</button>
+        <span class="muted" id="ff-proc-status"></span>
+      </div>
+      <div class="table-wrap" style="margin-top:12px;"><table class="ff-tab">
+        <thead><tr><th>Competência</th><th class="ff-num">Linhas Consist</th><th class="ff-num">Linhas Ergon</th><th class="ff-num">Servidores</th><th>Processada em</th><th></th></tr></thead>
+        <tbody id="ff-comp-tbody"></tbody>
+      </table></div>
+    </details>
+
+    <div class="filters">
+      <select id="ff-mesano"><option value="">Competência…</option></select>
+      <button class="btn ghost small" id="ff-refresh" title="Recarrega os dados desta competência">🔄 Atualizar</button>
+      <button class="btn secondary small" id="ff-exportar" disabled>⬇ Exportar divergências (Excel)</button>
+      <span class="muted" id="ff-aviso-geral"></span>
+    </div>
+    <div class="ff-abas" id="ff-abas">
+      <button data-ffaba="geral" class="active">📊 Visão geral</button>
+      <button data-ffaba="servidores">👥 Servidores</button>
+      <button data-ffaba="padroes">🧩 Padrões e causas</button>
+      <button data-ffaba="cobertura">🧭 Cobertura do de-para</button>
+      <button data-ffaba="contracheque">🧾 Contracheque lado a lado</button>
+    </div>
+    <div class="ff-painel" id="ff-p-geral"></div>
+    <div class="ff-painel" id="ff-p-servidores" hidden>
+      <div class="filters">
+        <input type="text" id="ff-s-q" placeholder="Matrícula, NUMFUNC ou NUMFUNC/NUMVINC">
+        <select id="ff-s-empresa"><option value="">Empresa (todas)</option></select>
+        <select id="ff-s-presenca"><option value="">Presença (todas)</option><option value="ambos">Nos dois sistemas</option><option value="so_consist">Só no Consist</option><option value="so_ergon">Só no Ergon</option></select>
+        <select id="ff-s-situacao"><option value="">Situação (qualquer divergência)</option></select>
+        <select id="ff-s-ordem"><option value="soma">Maior diferença (R$)</option><option value="qtd">Mais divergências</option><option value="matricula">Matrícula</option></select>
+        <label style="display:inline-flex;gap:5px;align-items:center;font-size:12.5px;"><input type="checkbox" id="ff-s-so-div" checked> Só com divergência</label>
+        <span id="ff-s-chave-chip"></span>
+      </div>
+      <div class="table-wrap"><table class="ff-tab">
+        <thead><tr><th>Matrícula</th><th>NUMFUNC/VINC</th><th>Emp.</th><th>Presença</th><th class="ff-num">Proventos C × E</th><th class="ff-num">Descontos C × E</th><th class="ff-num">Líquido Δ</th><th class="ff-num">Diverg.</th><th class="ff-num">Σ |Δ|</th></tr></thead>
+        <tbody id="ff-s-tbody"></tbody>
+      </table></div>
+      <div style="display:flex;gap:10px;align-items:center;margin-top:10px;"><button class="btn secondary small" id="ff-s-ant">‹ Anterior</button><span class="muted" id="ff-s-pag"></span><button class="btn secondary small" id="ff-s-prox">Próxima ›</button></div>
+    </div>
+    <div class="ff-painel" id="ff-p-padroes" hidden>
+      <div class="filters">
+        <select id="ff-r-situacao"><option value="">Situação (todas as divergências)</option></select>
+        <select id="ff-r-causa"><option value="">Causa provável (todas)</option></select>
+      </div>
+      <div class="view-sub">Rubricas (ou grupos de rubricas) que mais divergem, ordenadas pelo impacto em R$. A coluna <b>Diferença mais comum</b> mostra quando o problema é sistemático (mesmo valor em muitos servidores → regra/tabela diferente) ou individual.</div>
+      <div class="table-wrap"><table class="ff-tab">
+        <thead><tr><th>Rubrica(s) do Ergon</th><th>Situação</th><th class="ff-num">Servidores</th><th class="ff-num">Σ |Δ|</th><th>Diferença mais comum</th><th>Causa provável</th></tr></thead>
+        <tbody id="ff-r-tbody"></tbody>
+      </table></div>
+    </div>
+    <div class="ff-painel" id="ff-p-cobertura" hidden>
+      <div class="view-sub">Linhas que não puderam ser comparadas por falta de correspondência: verbas do Consist sem rubrica no de-para e rubricas do Ergon sem verba. Cada item aqui é uma pendência de <b>mapeamento</b>, não de valor.</div>
+      <div class="table-wrap"><table class="ff-tab">
+        <thead><tr><th>Item</th><th>Situação</th><th class="ff-num">Servidores</th><th class="ff-num">Valor total</th></tr></thead>
+        <tbody id="ff-c-tbody"></tbody>
+      </table></div>
+    </div>
+    <div class="ff-painel" id="ff-p-contracheque" hidden>
+      <div class="filters">
+        <input type="text" id="ff-cc-q" placeholder="Buscar servidor por matrícula ou NUMFUNC e pressione Enter" style="max-width:380px;">
+        <label style="display:inline-flex;gap:5px;align-items:center;font-size:12.5px;"><input type="checkbox" id="ff-cc-so-div"> Mostrar só divergências</label>
+        <span id="ff-cc-busca"></span>
+      </div>
+      <div id="ff-cc"></div>
+    </div>
+
+    <div class="overlay" id="ff-modal-fonte" hidden>
+      <div class="modal wide">
+        <div class="modal-head"><h2 id="ff-fonte-titulo">Regra de cálculo</h2><button class="btn ghost small" id="ff-fonte-fechar">✕</button></div>
+        <div style="padding:16px 20px;"><div id="ff-fonte-meta" class="muted" style="margin-bottom:8px;"></div><div class="ff-fonte" id="ff-fonte-codigo"></div></div>
+      </div>
+    </div>
+  </section>
+
 
   <!-- ============ MINHAS ATIVIDADES ============ -->
   <section class="view" id="view-minhas-atividades">
@@ -3939,7 +4097,7 @@ async function afterProjetoReady(){
   aplicarMarcaNoTopo();
   fillStaticSelects();
   wireNav(); wireDashboardRefresh(); wireHorasRecursoFiltro(); wireRelatorioExecutivo(); wireDashboardPdf(); wireRelatorioAtividades(); wireAtividadeModal(); wireRequisitoModal(); wireFilters(); wireGanttToolbar(); wireImportCsv(); wireImportDocumentoTr(); wireImportCronograma(); wireExportarCronograma(); wireExportarCronogramaXml(); wireRemoverCronograma(); wireRemoverRequisitos(); wireVersoesCronograma(); wireReplanejarCronograma(); wireEdicaoLoteCronograma(); wireRenumerarCronograma();
-  wireConfiguracoes(); wireParametros(); wireMinhasAtividades(); wireManuaisPane(); wireAnalisarRequisitos(); wireFaturaModal(); wireFaturaFiltros(); wireAuditoriaPane(); wireRiscoModal(); wireMarcoModal(); wirePendenciaModal(); wireItemMigracaoModal(); wireMigracaoFiltros(); wireQuadroCicloModal(); wireImportCiclosMigracao(); wireMigracaoRejeicoesPane(); wireRubricaModal(); wireRubricasFiltros(); wireRubAnaliseDatas(); wireRubAnaliseDepara(); wireRubKpisFiltro(); wireRubricasPorEmpresaFiltros(); wireImportRubricas(); wireComparacaoFolhaPane(); wireComparacaoFolhaDashboard(); wireVexFolhaComparacaoToggle(); wireVexMigracaoEvolucaoSelect();
+  wireConfiguracoes(); wireParametros(); wireMinhasAtividades(); wireManuaisPane(); wireAnalisarRequisitos(); wireFaturaModal(); wireFaturaFiltros(); wireAuditoriaPane(); wireRiscoModal(); wireMarcoModal(); wirePendenciaModal(); wireItemMigracaoModal(); wireMigracaoFiltros(); wireQuadroCicloModal(); wireImportCiclosMigracao(); wireMigracaoRejeicoesPane(); wireRubricaModal(); wireRubricasFiltros(); wireRubAnaliseDatas(); wireRubAnaliseDepara(); wireRubKpisFiltro(); wireRubricasPorEmpresaFiltros(); wireImportRubricas(); wireComparacaoFolhaPane(); wireComparacaoFolhaDashboard(); wireFolhaFichas(); wireVexFolhaComparacaoToggle(); wireVexMigracaoEvolucaoSelect();
   setupCsvTemplateLink();
   await Promise.all([loadAtividades(), loadRequisitos(), loadRiscosMarcos(), loadFaturas(), loadPendencias(), loadItensMigracao(), loadRubricas(), loadRubricasAutoUpdateStatus()]);
   // Reaplica agora que REQUISITOS/ATIVIDADES já estão carregados — os selects
@@ -4320,6 +4478,7 @@ function goToView(view, opcoes){
   if(view==="analisar-requisitos") renderAnalisarRequisitos();
   if(view==="comparacao-folha") renderComparacaoFolhaPane(opcoes && opcoes.filtroInicial);
   if(view==="comparacao-folha-dashboard") renderComparacaoFolhaDashboard();
+  if(view==="folha-fichas") renderFolhaFichas();
   if(view==="migracao-rejeicoes") renderMigracaoRejeicoesPane();
   if(view==="calendario" || view==="manuais"){
     // Nenhum botão/gatilho de #cfg-tabs corresponde a "calendario"/"manuais"
@@ -14038,6 +14197,507 @@ function askConfirm(text, onOk){
 }
 
 boot().catch(e=>{ console.error(e); toast("Falha ao carregar dados iniciais.", true); });
+
+// ================= Comparar Fichas (180ª rodada) =================
+// Aba do menu Folha de Pagamento — ver #view-folha-fichas no HTML e
+// backend/app/folha_fichas.py (motor) / folha_fichas_import.py (entradas).
+// As fichas financeiras NÃO sobem inteiras: o navegador lê o CSV em pedaços,
+// descarta o que não interessa (no Consist, as ~1,5 milhão de linhas de base
+// de cálculo) e envia o resto em lotes gzip de ~40 mil linhas.
+const FF = {
+  mesano: "", competencias: [], estado: null, resumo: null, aba: "geral",
+  pagina: 1, tamanho: 50, chave: "", pessoaId: "", cc: null, carregando: false,
+};
+const FF_SIT_COR = {
+  "NÃO DIVERGENTE": "ok", "RUBRICA SIGEP NÃO CALCULADA": "danger", "RUBRICA SIGEP NÃO PROGRAMADA": "danger",
+  "RUBRICA CONSIST A MAIOR": "warn", "RUBRICA SIGEP A MAIOR": "warn", "RUBRICA CONSIST AUSENTE FF": "accent",
+  "VERBA CONSIST SEM DE-PARA": "faint", "RUBRICA ERGON SEM DE-PARA": "faint", "SEM FICHA NO ERGON": "faint",
+  "SEM FICHA NO CONSIST": "faint", "VÍNCULO NÃO MIGRADO": "faint",
+};
+const FF_CAUSA = {
+  ARREDONDAMENTO: "Arredondamento", PROPORCAO: "Proporção fixa entre os valores", REFERENCIA: "Percentual/base de cálculo diferente",
+  DE_PARA_TROCADO: "De-para possivelmente trocado", COMPENSACAO: "Compensa com outra rubrica", CASCATA: "Efeito cascata (reflexo)",
+  RAIZ: "Causa raiz provável", NAO_CALCULADA: "Ergon não calculou", NAO_PROGRAMADA: "Rubrica sem fórmula/origem",
+  AUSENTE_CONSIST: "Só o Ergon pagou", DE_PARA: "Mapeamento / vínculo", SEM_DIAGNOSTICO: "Sem diagnóstico automático",
+};
+const FF_DIVERGENCIAS = ["RUBRICA SIGEP NÃO CALCULADA","RUBRICA SIGEP NÃO PROGRAMADA","RUBRICA CONSIST A MAIOR","RUBRICA SIGEP A MAIOR","RUBRICA CONSIST AUSENTE FF"];
+
+function ffN(v){ return Number(v||0).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2}); }
+function ffI(v){ return Number(v||0).toLocaleString("pt-BR"); }
+function ffDif(v){ const n=Number(v||0); if(Math.abs(n)<0.005) return `<span class="ff-num">0,00</span>`; return `<span class="ff-num ${n>0?"ff-pos":"ff-neg"}">${n>0?"+":"−"}${ffN(Math.abs(n))}</span>`; }
+function ffBadge(sit){ return pill(sit.replace("RUBRICA ","").replace("SIGEP","ERGON"), FF_SIT_COR[sit]||"faint"); }
+function ffQS(extra){ const p=new URLSearchParams({projeto_id:PROJETO.id, mesano:FF.mesano, ...(extra||{})}); return p.toString(); }
+function ffMesRotulo(m){ return m ? m.slice(5,7)+"/"+m.slice(0,4) : ""; }
+
+// ---------------------------------------------------------------- estado/carga
+async function renderFolhaFichas(){
+  if(!PROJETO) return;
+  await ffCarregarEstado();
+}
+async function ffCarregarEstado(manterSelecao){
+  let est;
+  try{ est = await api(`/folha-fichas/estado?projeto_id=${PROJETO.id}`); }catch(e){ return; }
+  FF.estado = est; FF.competencias = est.competencias || [];
+  const d = est.depara || {}, f = est.fontes || {};
+  $("ff-depara-status").textContent = d.linhas ? `${ffI(d.linhas)} linhas · ${ffI(d.verbas)} verbas (atualizado em ${new Date(d.em).toLocaleString("pt-BR")})` : "Nenhum de-para carregado.";
+  $("ff-slot-depara").classList.toggle("ff-slot-ok", !!d.linhas);
+  $("ff-fontes-status").textContent = f.formulas ? `${ffI(f.formulas)} rubricas com fórmula · ${f.arquivo||""}` : "Nenhum fonte carregado.";
+  $("ff-slot-fontes").classList.toggle("ff-slot-ok", !!f.formulas);
+  const sel = $("ff-mesano"), atual = manterSelecao===false ? "" : (FF.mesano || sel.value);
+  sel.innerHTML = `<option value="">Competência…</option>` + FF.competencias.map(c=>`<option value="${c.mesano}">${c.rotulo}${c.pessoas?"":" (não processada)"}</option>`).join("");
+  const proc = FF.competencias.filter(c=>c.pessoas>0);
+  FF.mesano = FF.competencias.some(c=>c.mesano===atual) ? atual : (proc[0] ? proc[0].mesano : "");
+  sel.value = FF.mesano;
+  $("ff-comp-tbody").innerHTML = FF.competencias.length ? FF.competencias.map(c=>`
+    <tr><td><b>${c.rotulo}</b></td><td class="ff-num">${ffI(c.linhas_consist)}</td><td class="ff-num">${ffI(c.linhas_ergon)}</td>
+    <td class="ff-num">${c.pessoas?ffI(c.pessoas):"—"}</td><td>${c.processado_em?new Date(c.processado_em).toLocaleString("pt-BR"):"—"}</td>
+    <td style="white-space:nowrap;"><button class="btn secondary small" data-ffsel="${c.mesano}">Abrir</button>
+    <button class="btn ghost small" data-ffproc="${c.mesano}" ${(c.linhas_consist&&c.linhas_ergon&&d.linhas)?"":"disabled"} title="Recalcular a comparação desta competência (use depois de trocar o de-para ou os fontes)">↻ Reprocessar</button>
+    <button class="btn ghost small" data-ffdel="${c.mesano}" title="Apagar esta competência">🗑</button></td></tr>`).join("")
+    : `<tr class="empty-row"><td colspan="6">Nenhuma competência carregada ainda.</td></tr>`;
+  const c = FF.competencias.find(x=>x.mesano===FF.mesano);
+  const pronto = FF.competencias.some(x=>x.linhas_consist>0 && x.linhas_ergon>0) && !!d.linhas;
+  $("ff-processar").disabled = !pronto;
+  $("ff-exportar").disabled = !(c && c.pessoas);
+  $("ff-entrada").open = !proc.length;
+  await ffRenderAba();
+}
+
+async function ffRenderAba(){
+  document.querySelectorAll("#ff-abas button").forEach(b=>b.classList.toggle("active", b.dataset.ffaba===FF.aba));
+  document.querySelectorAll(".ff-painel").forEach(p=>p.hidden = p.id!=="ff-p-"+FF.aba);
+  const c = FF.competencias.find(x=>x.mesano===FF.mesano);
+  if(!FF.mesano || !c || !c.pessoas){
+    const msg = `<div class="muted" style="padding:20px 4px;">${FF.competencias.length ? "Selecione uma competência já processada ou clique em “Processar comparação”." : "Carregue o de-para e as duas fichas financeiras (acima) para começar."}</div>`;
+    $("ff-p-geral").innerHTML = msg; if(FF.aba==="geral") return;
+    if(FF.aba==="padroes") $("ff-r-tbody").innerHTML = `<tr class="empty-row"><td colspan="6">Sem dados.</td></tr>`;
+    if(FF.aba==="cobertura") $("ff-c-tbody").innerHTML = `<tr class="empty-row"><td colspan="4">Sem dados.</td></tr>`;
+    if(FF.aba==="servidores") $("ff-s-tbody").innerHTML = `<tr class="empty-row"><td colspan="9">Sem dados.</td></tr>`;
+    return;
+  }
+  if(!FF.resumo || FF.resumo._mesano!==FF.mesano){
+    try{ FF.resumo = await api(`/folha-fichas/resumo?${ffQS()}`); FF.resumo._mesano = FF.mesano; }catch(e){ return; }
+    ffPreencherFiltros();
+  }
+  if(FF.aba==="geral") ffRenderGeral();
+  else if(FF.aba==="servidores") ffCarregarServidores();
+  else if(FF.aba==="padroes") ffCarregarPadroes();
+  else if(FF.aba==="cobertura") ffCarregarCobertura();
+  else if(FF.aba==="contracheque") ffRenderCcVazio();
+}
+
+function ffPreencherFiltros(){
+  const r = FF.resumo;
+  const emp = $("ff-s-empresa"), v = emp.value;
+  emp.innerHTML = `<option value="">Empresa (todas)</option>` + r.por_empresa.map(e=>`<option value="${esc(e.empresa)}">Empresa ${esc(e.empresa)} (${ffI(e.pessoas)})</option>`).join("");
+  emp.value = v;
+  const sits = r.por_situacao.filter(s=>s.situacao!=="NÃO DIVERGENTE").map(s=>s.situacao);
+  for(const id of ["ff-s-situacao","ff-r-situacao"]){
+    const el=$(id), cur=el.value, base = id==="ff-s-situacao" ? "Situação (qualquer divergência)" : "Situação (todas as divergências)";
+    el.innerHTML = `<option value="">${base}</option>` + sits.map(s=>`<option value="${esc(s)}">${esc(s)}</option>`).join("");
+    el.value = cur;
+  }
+  const rc=$("ff-r-causa"), cur=rc.value;
+  rc.innerHTML = `<option value="">Causa provável (todas)</option>` + Object.keys(FF_CAUSA).map(k=>`<option value="${k}">${FF_CAUSA[k]}</option>`).join("");
+  rc.value = cur;
+}
+
+// ---------------------------------------------------------------- visão geral
+function ffRenderGeral(){
+  const r = FF.resumo, p = r.pessoas;
+  const comp = Number(p.ambos||0), semDiv = Number(p.sem_divergencia||0);
+  const liqC = p.prov_consist - p.desc_consist, liqE = p.prov_ergon - p.desc_ergon;
+  const totGr = r.por_situacao.reduce((a,s)=>a+Number(s.grupos),0) || 1;
+  const kpi = (l,v,sub,cls)=>`<div class="kpi"><div class="label">${l}</div><div class="value ${cls||""}" style="font-size:20px;">${v}</div>${sub?`<div class="muted" style="margin-top:2px;">${sub}</div>`:""}</div>`;
+  const maxG = Math.max(...r.por_situacao.map(s=>Number(s.grupos)),1);
+  const kindOf = s=>FF_SIT_COR[s]||"faint";
+  $("ff-p-geral").innerHTML = `
+    <div class="kpis">
+      ${kpi("Servidores nos dois sistemas", ffI(comp), `${ffI(p.so_consist)} só no Consist · ${ffI(p.so_ergon)} só no Ergon`)}
+      ${kpi("Sem nenhuma divergência", comp?((semDiv/comp*100).toLocaleString("pt-BR",{maximumFractionDigits:1})+"%"):"—", `${ffI(semDiv)} de ${ffI(comp)} servidores`, "ok")}
+      ${kpi("Proventos Consist", ffN(p.prov_consist), `Ergon ${ffN(p.prov_ergon)}`)}
+      ${kpi("Descontos Consist", ffN(p.desc_consist), `Ergon ${ffN(p.desc_ergon)}`)}
+      ${kpi("Líquido Consist × Ergon", ffDif(liqC-liqE), `${ffN(liqC)} × ${ffN(liqE)}`)}
+    </div>
+    <div class="grid-2">
+      <div class="card"><h3>Situação dos grupos comparados</h3>
+        <div class="view-sub" style="margin-top:-6px;">Cada linha é um grupo de verbas/rubricas equivalentes (soma dos dois lados). Clique para ver os servidores.</div>
+        ${r.por_situacao.map(s=>`<div class="ff-barra" data-ffsit="${esc(s.situacao)}"><div>${ffBadge(s.situacao)}</div>
+          <div class="ff-track"><div style="width:${Number(s.grupos)/maxG*100}%;background:${COLOR_VAR[kindOf(s.situacao)]};"></div></div>
+          <div class="ff-num">${ffI(s.grupos)} <span class="muted">(${(Number(s.grupos)/totGr*100).toLocaleString("pt-BR",{maximumFractionDigits:1})}%)</span></div></div>`).join("")}
+      </div>
+      <div class="card"><h3>Causas prováveis das divergências</h3>
+        <div class="view-sub" style="margin-top:-6px;">Diagnóstico automático. Clique para ver as rubricas afetadas.</div>
+        ${(()=>{ const mx=Math.max(...r.por_causa.map(c=>Number(c.grupos)),1); return r.por_causa.map(c=>`<div class="ff-barra" data-ffcausa="${esc(c.causa)}"><div>${esc(FF_CAUSA[c.causa]||c.causa)}</div>
+          <div class="ff-track"><div style="width:${Number(c.grupos)/mx*100}%;background:var(--accent);"></div></div>
+          <div class="ff-num">${ffI(c.grupos)}</div></div>`).join("") || `<div class="muted">Nenhuma divergência.</div>`; })()}
+      </div>
+    </div>
+    <div class="card"><h3>Por empresa (legado)</h3><div class="table-wrap"><table class="ff-tab">
+      <thead><tr><th>Empresa</th><th class="ff-num">Servidores</th><th class="ff-num">Com divergência</th><th class="ff-num">%</th><th class="ff-num">Σ |Δ| (R$)</th></tr></thead>
+      <tbody>${r.por_empresa.map(e=>`<tr class="ff-click" data-ffemp="${esc(e.empresa)}"><td>${esc(e.empresa)}</td><td class="ff-num">${ffI(e.pessoas)}</td><td class="ff-num">${ffI(e.com_divergencia)}</td>
+        <td class="ff-num">${(Number(e.com_divergencia)/Math.max(Number(e.pessoas),1)*100).toLocaleString("pt-BR",{maximumFractionDigits:1})}%</td><td class="ff-num">${ffN(e.soma_abs_dif)}</td></tr>`).join("")}</tbody></table></div></div>`;
+}
+
+// ---------------------------------------------------------------- servidores
+async function ffCarregarServidores(){
+  const q = {q:$("ff-s-q").value.trim(), empresa:$("ff-s-empresa").value, presenca:$("ff-s-presenca").value,
+    situacao:$("ff-s-situacao").value, ordem:$("ff-s-ordem").value, so_divergentes:$("ff-s-so-div").checked?"1":"0",
+    chave:FF.chave, pagina:FF.pagina, tamanho:FF.tamanho};
+  Object.keys(q).forEach(k=>{ if(q[k]===""||q[k]==null) delete q[k]; });
+  let r; try{ r = await api(`/folha-fichas/pessoas?${ffQS(q)}`); }catch(e){ return; }
+  const pres = {ambos:"Ambos", so_consist:"Só Consist", so_ergon:"Só Ergon"};
+  $("ff-s-tbody").innerHTML = r.itens.length ? r.itens.map(p=>`
+    <tr class="ff-click" data-ffpessoa="${esc(p.pessoa_id)}">
+      <td class="ff-cod">${esc(p.matricula||"—")}</td><td class="ff-cod">${p.numfunc!=null?p.numfunc+"/"+(p.numvinc??""):"—"}</td><td>${esc(p.empresa||"—")}</td>
+      <td>${pres[p.presenca]||p.presenca}</td>
+      <td class="ff-num">${ffN(p.prov_consist)} × ${ffN(p.prov_ergon)}</td><td class="ff-num">${ffN(p.desc_consist)} × ${ffN(p.desc_ergon)}</td>
+      <td>${ffDif((p.prov_consist-p.desc_consist)-(p.prov_ergon-p.desc_ergon))}</td>
+      <td class="ff-num">${p.qtd_divergentes}/${p.qtd_grupos}</td><td class="ff-num">${ffN(p.soma_abs_dif)}</td></tr>`).join("")
+    : `<tr class="empty-row"><td colspan="9">Nenhum servidor encontrado com estes filtros.</td></tr>`;
+  const ate = Math.min(r.pagina*r.tamanho, r.total);
+  $("ff-s-pag").textContent = r.total ? `${ffI((r.pagina-1)*r.tamanho+1)}–${ffI(ate)} de ${ffI(r.total)}` : "0 resultados";
+  $("ff-s-ant").disabled = r.pagina<=1; $("ff-s-prox").disabled = ate>=r.total;
+  $("ff-s-chave-chip").innerHTML = FF.chave ? `<span class="ff-chip" id="ff-s-chave-x" title="Remover filtro">Rubrica ${esc(FF.chave.replace(/^R:/,""))} ✕</span>` : "";
+}
+
+// ---------------------------------------------------------------- padrões / cobertura
+async function ffCarregarPadroes(){
+  const q = {limite:60}; if($("ff-r-situacao").value) q.situacao=$("ff-r-situacao").value; if($("ff-r-causa").value) q.causa=$("ff-r-causa").value;
+  let r; try{ r = await api(`/folha-fichas/ranking?${ffQS(q)}`); }catch(e){ return; }
+  $("ff-r-tbody").innerHTML = r.itens.length ? r.itens.map(x=>{
+    const moda = Number(x.servidores_na_moda), n = Number(x.servidores);
+    const sistem = moda>=3 && moda/n>=0.2;
+    return `<tr class="ff-click" data-ffchave="${esc(x.chave)}" data-ffsit2="${esc(x.situacao)}">
+      <td>${esc(x.rotulo)}</td><td>${ffBadge(x.situacao)}</td><td class="ff-num">${ffI(n)}</td><td class="ff-num">${ffN(x.soma_abs_dif)}</td>
+      <td>${sistem?`<b>${ffDif(x.dif_moda)}</b> em ${ffI(moda)} servidores (${(moda/n*100).toLocaleString("pt-BR",{maximumFractionDigits:0})}%) — <span class="muted">diferença sistemática</span>`:`<span class="muted">mediana ${ffDif(x.dif_mediana)} — varia por servidor</span>`}</td>
+      <td>${esc(FF_CAUSA[x.causa_principal]||"—")}</td></tr>`;
+  }).join("") : `<tr class="empty-row"><td colspan="6">Nenhuma divergência com este filtro.</td></tr>`;
+}
+async function ffCarregarCobertura(){
+  let r; try{ r = await api(`/folha-fichas/ranking?${ffQS({limite:100, escopo:"estruturais"})}`); }catch(e){ return; }
+  $("ff-c-tbody").innerHTML = r.itens.length ? r.itens.map(x=>`<tr class="ff-click" data-ffchave="${esc(x.chave)}" data-ffsit2="${esc(x.situacao)}">
+    <td>${esc(x.rotulo)}</td><td>${ffBadge(x.situacao)}</td><td class="ff-num">${ffI(x.servidores)}</td><td class="ff-num">${ffN(Number(x.soma_consist)+Number(x.soma_ergon))}</td></tr>`).join("")
+    : `<tr class="empty-row"><td colspan="4">Nenhuma pendência de mapeamento. 🎉</td></tr>`;
+}
+
+// ---------------------------------------------------------------- contracheque lado a lado
+function ffRenderCcVazio(){ if(!FF.cc) $("ff-cc").innerHTML = `<div class="muted" style="padding:16px 4px;">Escolha um servidor na aba <b>Servidores</b> ou busque pela matrícula/NUMFUNC acima.</div>`; else ffRenderCc(); }
+async function ffAbrirContracheque(pessoaId){
+  FF.aba = "contracheque"; FF.pessoaId = pessoaId;
+  await ffRenderAba();
+  $("ff-cc").innerHTML = `<div class="muted" style="padding:16px 4px;">Carregando…</div>`;
+  try{ FF.cc = await api(`/folha-fichas/contracheque?${ffQS({pessoa_id:pessoaId})}`); }catch(e){ $("ff-cc").innerHTML=""; return; }
+  ffRenderCc();
+}
+function ffRenderCc(){
+  const d = FF.cc; if(!d) return;
+  const p = d.pessoa, soDiv = $("ff-cc-so-div").checked;
+  const cLin = {}; // codigo -> linha do Consist (soma entre cod_calc)
+  for(const l of d.consist){ const k=l.codigo+"|"+l.tipo_pag; const x=cLin[k]||(cLin[k]={codigo:l.codigo,tipo:l.tipo_pag,nome:l.nome,valor:0,ref:l.referencia,usada:false}); x.valor+=Number(l.valor); }
+  const eLin = d.ergon.map(l=>({...l, tipo:l.desc_vant===1?"P":"D", usada:false}));
+  const totais = {P:{c:0,e:0},D:{c:0,e:0}};
+  Object.values(cLin).forEach(l=>totais[l.tipo].c+=l.valor); eLin.forEach(l=>totais[l.tipo].e+=Number(l.valor));
+  const linhaC = (l)=> l ? `<td class="ff-lado-c ff-cod">${l.codigo}</td><td class="ff-lado-c">${esc(l.nome||"")}</td><td class="ff-lado-c ff-num">${l.ref?ffN(l.ref):""}</td><td class="ff-lado-c ff-num"><b>${ffN(l.valor)}</b></td>`
+                           : `<td class="ff-lado-c" colspan="4"></td>`;
+  const linhaE = (l)=> l ? `<td class="ff-lado-e ff-cod">${l.rubrica}</td><td class="ff-lado-e">${esc(l.nome||"")}${l.complemento&&l.complemento!=="Normal"?` <span class="muted">(${esc(l.complemento)})</span>`:""}</td><td class="ff-lado-e muted" title="${esc(l.info||"")}">${esc((l.info||"").replace(/^ICC=\s*/,"").slice(0,26))}</td><td class="ff-lado-e ff-num"><b>${ffN(l.valor)}</b></td>`
+                           : `<td class="ff-lado-e" colspan="4"></td>`;
+  const mapaC = {}; Object.values(cLin).forEach(l=>{ (mapaC[l.codigo]||(mapaC[l.codigo]=[])).push(l); });
+  const secoes = {P:[], D:[]}; let extras = [];
+  d.grupos.forEach((g,gi)=>{
+    const divergente = g.situacao!=="NÃO DIVERGENTE" && !g.ignorado;
+    if(soDiv && !divergente) { (g.verbas||"").split(",").filter(Boolean).forEach(v=>(mapaC[v]||[]).forEach(l=>l.usada=true)); (g.rubricas||"").split(",").forEach(r=>eLin.filter(l=>l.rubrica===r).forEach(l=>l.usada=true)); return; }
+    const vs=(g.verbas||"").split(",").filter(Boolean), rs=(g.rubricas||"").split(",").filter(Boolean);
+    const L = vs.flatMap(v=>(mapaC[v]||[]).filter(l=>!l.usada).map(l=>(l.usada=true,l)));
+    const R = rs.flatMap(r=>eLin.filter(l=>l.rubrica===r&&!l.usada).map(l=>(l.usada=true,l)));
+    const n = Math.max(L.length,R.length,1);
+    const cor = FF_SIT_COR[g.situacao]||"faint";
+    let html = "";
+    for(let i=0;i<n;i++){
+      html += `<tr class="${divergente?"ff-div":""}">${linhaC(L[i])}`;
+      if(i===0) html += `<td class="ff-mid" rowspan="${n}">${g.ignorado?pill("CONSIGNAÇÃO","faint"):ffBadge(g.situacao)}<div style="margin-top:4px;">${ffDif(g.dif)}</div>${g.ignorado?`<div class="muted">não comparada</div>`:""}
+        ${n>1?`<div class="muted" style="margin-top:2px;">soma: ${ffN(g.valor_consist)} × ${ffN(g.valor_ergon)}</div>`:""}
+        ${g.causa_texto&&!g.ignorado?`<button class="btn ghost small" data-ffwhy="${gi}" style="margin-top:4px;">💡 Por quê?</button>`:""}</td>`;
+      html += `${linhaE(R[i])}</tr>`;
+    }
+    if(g.causa_texto && !g.ignorado) html += ffLinhaPorque(g, gi, d);
+    secoes[g.tipo].push(html);
+  });
+  // linhas que não caíram em nenhum grupo (ex.: valor zero, ou fora do escopo)
+  Object.values(cLin).filter(l=>!l.usada&&!soDiv).forEach(l=>extras.push(`<tr>${linhaC(l)}<td class="ff-mid"></td>${linhaE(null)}</tr>`));
+  eLin.filter(l=>!l.usada&&!soDiv).forEach(l=>extras.push(`<tr>${linhaC(null)}<td class="ff-mid"></td>${linhaE(l)}</tr>`));
+  const sub = (t,rot)=>`<tr class="ff-tot"><td colspan="3" class="ff-lado-c">Total ${rot}</td><td class="ff-lado-c ff-num">${ffN(totais[t].c)}</td><td class="ff-mid">${ffDif(totais[t].c-totais[t].e)}</td><td colspan="3" class="ff-lado-e">Total ${rot}</td><td class="ff-lado-e ff-num">${ffN(totais[t].e)}</td></tr>`;
+  const liqC = totais.P.c-totais.D.c, liqE = totais.P.e-totais.D.e;
+  $("ff-cc").innerHTML = `
+    <div class="card" style="padding:12px 16px;">
+      <div style="display:flex;gap:18px;flex-wrap:wrap;align-items:center;">
+        <div><div class="muted">Matrícula</div><b class="ff-cod">${esc(p.matricula||"—")}</b></div>
+        <div><div class="muted">NUMFUNC/VINC</div><b class="ff-cod">${p.numfunc!=null?p.numfunc+"/"+(p.numvinc??""):"não migrado"}</b></div>
+        <div><div class="muted">Empresa</div><b>${esc(p.empresa||"—")}</b></div>
+        <div><div class="muted">Lotação (Consist)</div><b class="ff-cod">${esc(p.cod_lotacao||"—")}</b></div>
+        <div><div class="muted">Líquido Consist</div><b class="ff-num">${ffN(liqC)}</b></div>
+        <div><div class="muted">Líquido Ergon</div><b class="ff-num">${ffN(liqE)}</b></div>
+        <div><div class="muted">Diferença</div>${ffDif(liqC-liqE)}</div>
+        <div><div class="muted">Divergências</div><b>${p.qtd_divergentes}</b> de ${p.qtd_grupos}</div>
+        ${p.pensionistas?`<div class="muted">⚠ ${p.pensionistas} pensionista(s) na ficha do Ergon (somados)</div>`:""}
+        ${Number(d.outros_calculos_consist.n)?`<div class="muted">+ ${ffI(d.outros_calculos_consist.n)} linha(s) de outros cálculos (13º/férias etc.) fora desta comparação</div>`:""}
+      </div>
+    </div>
+    <div class="ff-cc-wrap"><table class="ff-cc">
+      <thead><tr><th colspan="4" class="ff-lado-c">CONSIST (legado)</th><th class="ff-mid" style="text-align:center;">Comparação</th><th colspan="4" class="ff-lado-e">ERGON</th></tr>
+      <tr><th class="ff-lado-c">Verba</th><th class="ff-lado-c">Descrição</th><th class="ff-lado-c">Ref.</th><th class="ff-lado-c ff-num">Valor</th><th class="ff-mid"></th><th class="ff-lado-e">Rubrica</th><th class="ff-lado-e">Descrição</th><th class="ff-lado-e">Cálculo</th><th class="ff-lado-e ff-num">Valor</th></tr></thead>
+      <tbody>
+        <tr class="ff-sec"><td colspan="9">Proventos</td></tr>${secoes.P.join("")||`<tr><td colspan="9" class="muted">—</td></tr>`}${sub("P","proventos")}
+        <tr class="ff-sec"><td colspan="9">Descontos</td></tr>${secoes.D.join("")||`<tr><td colspan="9" class="muted">—</td></tr>`}${sub("D","descontos")}
+        ${extras.length?`<tr class="ff-sec"><td colspan="9">Outras linhas</td></tr>${extras.join("")}`:""}
+        <tr class="ff-tot"><td colspan="3" class="ff-lado-c">LÍQUIDO</td><td class="ff-lado-c ff-num">${ffN(liqC)}</td><td class="ff-mid">${ffDif(liqC-liqE)}</td><td colspan="3" class="ff-lado-e">LÍQUIDO</td><td class="ff-lado-e ff-num">${ffN(liqE)}</td></tr>
+      </tbody></table></div>`;
+}
+function ffLinhaPorque(g, gi, d){
+  const partes = (g.causa_texto||"").split(" • ").filter(Boolean);
+  const ig = d.iguais[g.chave+"|"+g.situacao];
+  const rs = (g.rubricas||"").split(",").filter(r=>d.formulas[r]);
+  const fm = rs.map(r=>{ const f=d.formulas[r]; return `<span class="ff-chip" data-fffonte="${r}" title="Ver a regra de cálculo nos fontes">📜 ${r} ${esc(f.nome||"")}</span>`; }).join("");
+  const atrs = [...new Set(rs.flatMap(r=>d.formulas[r].atributos||[]))];
+  return `<tr class="ff-why" id="ff-why-${gi}" hidden><td colspan="9"><div class="ff-why-box">
+    <b>Diagnóstico</b><ul>${partes.map(t=>`<li>${esc(t)}</li>`).join("")}</ul>
+    ${ig?`<div>📊 <b>${ffI(ig.n)}</b> servidor(es) têm esta mesma situação nesta rubrica${Number(ig.mesma_dif)>1?`, sendo <b>${ffI(ig.mesma_dif)}</b> com exatamente a mesma diferença (${ffDif(g.dif)}) — provável problema de <b>regra/cadastro</b>, não do servidor`:`; a diferença deste servidor é individual`}. <span class="ff-chip" data-ffver-chave="${esc(g.chave)}" data-ffver-sit="${esc(g.situacao)}">ver todos →</span></div>`:""}
+    ${fm?`<div style="margin-top:6px;">Regra de cálculo no Ergon: ${fm}</div>`:""}
+    ${atrs.length?`<div class="muted">Atributos que a fórmula consulta: ${atrs.map(esc).join(", ")}</div>`:""}
+  </div></td></tr>`;
+}
+function ffAbrirFonte(rubrica){
+  const f = FF.cc && FF.cc.formulas[rubrica]; if(!f) return;
+  $("ff-fonte-titulo").textContent = `Regra de cálculo — rubrica ${rubrica} ${f.nome||""}`;
+  const cond = (f.condicoes||[]).slice(0,12);
+  $("ff-fonte-meta").innerHTML = `${f.ultima_manut?`Última manutenção: ${esc(f.ultima_manut)}<br>`:""}${f.atributos&&f.atributos.length?`Atributos: ${f.atributos.map(esc).join(", ")}<br>`:""}${cond.length?`Condições: ${cond.map(esc).join(" · ")}`:""}`;
+  $("ff-fonte-codigo").textContent = f.codigo_fonte || "(sem código)";
+  $("ff-modal-fonte").hidden = false;
+}
+async function ffBuscarServidor(){
+  const q = $("ff-cc-q").value.trim(); if(!q) return;
+  let r; try{ r = await api(`/folha-fichas/pessoas?${ffQS({q, so_divergentes:"0", tamanho:12})}`); }catch(e){ return; }
+  if(!r.itens.length){ $("ff-cc-busca").textContent = "Nenhum servidor encontrado."; return; }
+  if(r.itens.length===1){ $("ff-cc-busca").textContent=""; return ffAbrirContracheque(r.itens[0].pessoa_id); }
+  $("ff-cc-busca").innerHTML = r.itens.map(p=>`<span class="ff-chip" data-ffpessoa="${esc(p.pessoa_id)}">${esc(p.matricula||"")} · ${p.numfunc??"—"}/${p.numvinc??""}</span>`).join("");
+}
+
+// ---------------------------------------------------------------- upload (filtro no navegador)
+function ffMesanoDe(texto){ // "01/11/26" | "01/11/2026" | "11/2026" -> "2026-11-01"
+  const m = String(texto||"").trim().match(/^(?:\d{1,2}\/)?(\d{1,2})\/(\d{2,4})$/);
+  if(!m) return null;
+  let ano = Number(m[2]); if(ano<100) ano += 2000;
+  return `${ano}-${String(m[1]).padStart(2,"0")}-01`;
+}
+function ffIndiceCab(linhaCab, obrigatorias){
+  const cols = linhaCab.replace(/^\uFEFF/,"").split(";").map(c=>c.trim().toUpperCase());
+  const idx = {}; cols.forEach((c,i)=>{ if(!(c in idx)) idx[c]=i; });
+  const falta = obrigatorias.filter(c=>!(c in idx));
+  if(falta.length) throw new Error("Este arquivo não parece o esperado — faltam as colunas: " + falta.join(", "));
+  idx._n = cols.length; return idx;
+}
+async function ffLerLinhas(file, aoChunk){
+  const reader = file.stream().getReader(), dec = new TextDecoder("utf-8");
+  let resto = "", lidos = 0;
+  for(;;){
+    const {done, value} = await reader.read();
+    if(done) break;
+    lidos += value.length;
+    const partes = (resto + dec.decode(value, {stream:true})).split("\n");
+    resto = partes.pop();
+    await aoChunk(partes.map(l=>l.endsWith("\r")?l.slice(0,-1):l), lidos/file.size);
+  }
+  resto += dec.decode();
+  if(resto) await aoChunk([resto.endsWith("\r")?resto.slice(0,-1):resto], 1);
+}
+async function ffGzip(texto){
+  if(typeof CompressionStream==="undefined") return {corpo:new Blob([texto]), gz:false};
+  const s = new Blob([texto]).stream().pipeThrough(new CompressionStream("gzip"));
+  return {corpo: await new Response(s).arrayBuffer(), gz:true};
+}
+async function ffEnviarLote(cargaId, texto){
+  const {corpo, gz} = await ffGzip(texto);
+  const headers = {"Content-Type":"application/octet-stream"}; if(gz) headers["X-Gzip"]="1";
+  let ultimo;
+  for(let t=0;t<3;t++){
+    try{ return await api(`/folha-fichas/carga/${cargaId}/lote`, {method:"POST", headers, body:corpo}); }
+    catch(e){ ultimo=e; await new Promise(r=>setTimeout(r, 1500*(t+1))); }
+  }
+  throw ultimo;
+}
+const ffSan = s => String(s==null?"":s).replace(/[\t\r\n\\]/g," ").trim();
+const ffDec = s => { s=String(s||"").trim(); return s ? s.replace(",",".").replace(/^(-?)\./,"$10.") : ""; };
+const ffCod5 = s => { s=String(s||"").trim(); return /^\d+$/.test(s) ? s.padStart(5,"0") : s; };
+
+async function ffCarregarFicha(lado, file){
+  const st = $(`ff-${lado}-status`), barra = $(`ff-${lado}-prog`);
+  barra.style.width = "0%";
+  if(!$("ff-depara-file").files.length && !(FF.estado && FF.estado.depara && FF.estado.depara.linhas)){
+    toast("Carregue primeiro o de-para de verbas (passo 1).", true); return;
+  }
+  const consist = lado==="consist";
+  const obrig = consist ? ["MES_ANO","NUMFUNC","NUMVINC","COD_CALC","TIPO_PAG","CODIGO","VALOR","EMPRESA","MATRICULA"]
+                        : ["MES_ANO_FOLHA","FICHA","NUMFUNC","NUMVINC","RUBRICA","TIPO_RUBRICA","DESC_VANT","VALOR","LINHA","INFO_1","ITENS_COMP_CALC"];
+  let idx=null, carga=null, mesano=null, lote=[], enviadas=0, lidas=0, malformadas=0, outroMes=0, ignoradas=0;
+  const linhasFicha = new Map(), mantidas = [];
+  const t0 = Date.now();
+  const mostrar = (frac)=>{ barra.style.width = Math.round(frac*100)+"%";
+    st.textContent = `Lendo… ${Math.round(frac*100)}% · ${ffI(lidas)} linhas lidas · ${ffI(consist?enviadas+lote.length:mantidas.length)} aproveitadas`; };
+  const iniciar = async (f)=>{
+    mesano = ffMesanoDe(f); if(!mesano) throw new Error("Não consegui identificar a competência (coluna "+(consist?"MES_ANO":"MES_ANO_FOLHA")+").");
+    carga = await api(`/folha-fichas/carga/iniciar`, {method:"POST", body:JSON.stringify({projeto_id:PROJETO.id, mesano, lado, nome_arquivo:file.name})});
+  };
+  const descarregar = async ()=>{ if(!lote.length) return; const t=lote.join("\n")+"\n"; const n=lote.length; lote=[]; await ffEnviarLote(carga.id, t); enviadas+=n; };
+  try{
+    await ffLerLinhas(file, async (linhas, frac)=>{
+      for(const ln of linhas){
+        if(!ln) continue;
+        if(!idx){ idx = ffIndiceCab(ln, obrig); continue; }
+        lidas++;
+        const f = ln.split(";");
+        if(consist){
+          if(f.length!==idx._n){ malformadas++; continue; }
+          const tp = f[idx.TIPO_PAG]; if(tp!=="P" && tp!=="D"){ ignoradas++; continue; }
+          if(!carga) await iniciar(f[idx.MES_ANO]);
+          if(ffMesanoDe(f[idx.MES_ANO])!==mesano){ outroMes++; continue; }
+          lote.push([ffSan(f[idx.NUMFUNC]),ffSan(f[idx.NUMVINC]),ffSan(f[idx.MATRICULA]),ffSan(f[idx.EMPRESA]),ffSan(f[idx.EMP_CODIGO]),
+            ffSan(f[idx.COD_CALC]),tp,ffSan(f[idx.COD_LOTACAO_1]),ffCod5(f[idx.CODIGO]),ffDec(f[idx.REFERENCIA]),ffDec(f[idx.VALOR])].join("\t"));
+          if(lote.length>=40000) await descarregar();
+        }else{
+          if(f.length<idx._n){ malformadas++; continue; }
+          if(!carga) await iniciar(f[idx.MES_ANO_FOLHA]);
+          if(ffMesanoDe(f[idx.MES_ANO_FOLHA])!==mesano){ outroMes++; continue; }
+          // INFO_1 às vezes termina com ";" (vira um campo a mais): as colunas depois dela são contadas a partir do FIM
+          const apos = (j)=>f[f.length-(idx._n-j)];
+          const ficha = f[idx.FICHA], rubrica = ffCod5(f[idx.RUBRICA]);
+          let mp = linhasFicha.get(ficha); if(!mp){ mp=new Map(); linhasFicha.set(ficha,mp); }
+          mp.set(f[idx.LINHA], rubrica);
+          const dv = f[idx.DESC_VANT], tr = f[idx.TIPO_RUBRICA];
+          if(dv==="0" || (tr!=="1" && tr!=="4")) continue;
+          const info = f.slice(idx.INFO_1, f.length-(idx._n-1-idx.INFO_1)).join(";");
+          mantidas.push([ficha,f[idx.NUMFUNC],f[idx.NUMVINC],ffSan(f[idx.NUMPENS]),ffSan(f[idx.EMP_CODIGO]),rubrica,tr,dv,
+            ffSan(f[idx.COMPLEMENTO]),ffDec(f[idx.VALOR]),ffSan(info),f[f.length-1]]);
+        }
+      }
+      mostrar(frac);
+    });
+    if(!carga) throw new Error("Nenhuma linha aproveitável no arquivo.");
+    if(!consist){
+      let n=0;
+      for(const m of mantidas){
+        let deps="";
+        const itens = m[11];
+        if(itens && itens.indexOf("Rubrica")>=0){
+          try{
+            const mp = linhasFicha.get(m[0]); const set = new Set();
+            for(const it of (JSON.parse(itens).Rubrica||[])){ const r = mp && mp.get(String(it[0])); if(r && r!==m[5]) set.add(r); }
+            deps = [...set].sort().join(",");
+          }catch(e){}
+        }
+        lote.push([m[0],m[1],m[2],m[3],m[4],m[5],m[6],m[7],m[8],m[9],m[10],deps].join("\t"));
+        if(lote.length>=40000){ await descarregar(); st.textContent=`Enviando… ${ffI(enviadas)} de ${ffI(mantidas.length)} linhas`; }
+      }
+    }
+    await descarregar();
+    const avisos = [];
+    if(malformadas) avisos.push(`${ffI(malformadas)} linha(s) com número de colunas diferente do cabeçalho foram ignoradas.`);
+    if(outroMes) avisos.push(`${ffI(outroMes)} linha(s) de outra competência foram ignoradas (competência do arquivo: ${ffMesRotulo(mesano)}).`);
+    await api(`/folha-fichas/carga/${carga.id}/concluir`, {method:"POST", body:JSON.stringify({ok:true, avisos})});
+    barra.style.width = "100%";
+    st.textContent = `✔ ${ffMesRotulo(mesano)} — ${ffI(enviadas)} linhas de ${consist?"proventos/descontos":"vantagens/descontos"} enviadas de ${ffI(lidas)} lidas (${Math.round((Date.now()-t0)/1000)}s)` + (avisos.length?` · ⚠ ${avisos.join(" ")}`:"");
+    $(`ff-slot-${lado}`).classList.add("ff-slot-ok");
+    FF.mesano = mesano; FF.resumo = null; FF.cc = null;
+    await ffCarregarEstado();
+    const c = FF.competencias.find(x=>x.mesano===mesano);
+    if(c && c.linhas_consist>0 && c.linhas_ergon>0 && FF.estado.depara.linhas){ toast("As duas fichas estão carregadas — iniciando a comparação…"); ffProcessar(mesano); }
+  }catch(e){
+    st.textContent = "✖ " + (e.message||e);
+    if(carga){ try{ await api(`/folha-fichas/carga/${carga.id}/concluir`, {method:"POST", body:JSON.stringify({ok:false, mensagem:String(e.message||e)})}); }catch(_){} }
+    toast("Falha ao carregar a ficha: " + (e.message||e), true);
+  }
+}
+
+async function ffEnviarArquivo(rota, file, statusId){
+  const fd = new FormData(); fd.append("projeto_id", PROJETO.id); fd.append("file", file);
+  $(statusId).textContent = "Enviando…";
+  try{
+    const r = await api(`/folha-fichas/${rota}`, {method:"POST", body:fd});
+    toast(rota==="depara" ? `De-para carregado: ${ffI(r.linhas)} linhas, ${ffI(r.verbas)} verbas (${ffI(r.verbas_em_varias_rubricas)} divididas em mais de uma rubrica).` : `Fontes carregados: ${ffI(r.formulas)} rubricas com fórmula.`);
+    await ffCarregarEstado();
+  }catch(e){ $(statusId).textContent = "✖ " + (e.message||e); }
+}
+
+async function ffProcessar(mesano){
+  mesano = mesano || FF.mesano || (FF.competencias.find(c=>c.linhas_consist&&c.linhas_ergon)||{}).mesano;
+  if(!mesano){ toast("Carregue as duas fichas antes de processar.", true); return; }
+  const st = $("ff-proc-status"); $("ff-processar").disabled = true; st.textContent = "Iniciando…";
+  let carga;
+  try{ carga = await api(`/folha-fichas/processar`, {method:"POST", body:JSON.stringify({projeto_id:PROJETO.id, mesano})}); }
+  catch(e){ st.textContent = "✖ " + (e.message||e); $("ff-processar").disabled=false; return; }
+  for(;;){
+    await new Promise(r=>setTimeout(r, 2000));
+    let c; try{ c = await api(`/folha-fichas/cargas/${carga.id}`); }catch(e){ continue; }
+    if(c.status==="em_andamento"){ st.textContent = `Comparando… etapa ${c.linhas||0} de ${c.linhas_total||13}`; continue; }
+    if(c.status==="erro"){ st.textContent = "✖ " + (c.mensagem_erro||"falha no processamento"); toast("Falha ao processar: "+(c.mensagem_erro||""), true); break; }
+    st.textContent = `✔ Comparação concluída (${(c.avisos||[]).join("")})`; toast("Comparação concluída."); FF.mesano = mesano; FF.resumo=null; FF.cc=null; FF.aba="geral";
+    break;
+  }
+  await ffCarregarEstado();
+}
+
+// ---------------------------------------------------------------- ligações
+function wireFolhaFichas(){
+  $("ff-depara-file").addEventListener("change", e=>{ const f=e.target.files[0]; if(f) ffEnviarArquivo("depara", f, "ff-depara-status"); e.target.value=""; });
+  $("ff-fontes-file").addEventListener("change", e=>{ const f=e.target.files[0]; if(f) ffEnviarArquivo("fontes", f, "ff-fontes-status"); e.target.value=""; });
+  $("ff-consist-file").addEventListener("change", e=>{ const f=e.target.files[0]; if(f) ffCarregarFicha("consist", f); e.target.value=""; });
+  $("ff-ergon-file").addEventListener("change", e=>{ const f=e.target.files[0]; if(f) ffCarregarFicha("ergon", f); e.target.value=""; });
+  $("ff-processar").addEventListener("click", ()=>ffProcessar());
+  $("ff-mesano").addEventListener("change", e=>{ FF.mesano=e.target.value; FF.resumo=null; FF.cc=null; FF.pagina=1; FF.chave=""; ffCarregarEstado(); });
+  $("ff-refresh").addEventListener("click", ()=>{ FF.resumo=null; ffCarregarEstado(); });
+  $("ff-exportar").addEventListener("click", ()=>window.open(`${API}/folha-fichas/exportar?${ffQS()}`, "_blank"));
+  $("ff-abas").addEventListener("click", e=>{ const b=e.target.closest("button[data-ffaba]"); if(!b) return; FF.aba=b.dataset.ffaba; ffRenderAba(); });
+  $("ff-comp-tbody").addEventListener("click", async e=>{
+    const s=e.target.closest("[data-ffsel]"), p=e.target.closest("[data-ffproc]"), d=e.target.closest("[data-ffdel]");
+    if(s){ FF.mesano=s.dataset.ffsel; FF.resumo=null; FF.cc=null; FF.aba="geral"; $("ff-entrada").open=false; await ffCarregarEstado(); }
+    else if(p){ ffProcessar(p.dataset.ffproc); }
+    else if(d){
+      if(!confirm(`Apagar TODOS os dados da competência ${ffMesRotulo(d.dataset.ffdel)} (fichas e resultado)? Esta ação não pode ser desfeita.`)) return;
+      try{ await api(`/folha-fichas/competencia?${new URLSearchParams({projeto_id:PROJETO.id, mesano:d.dataset.ffdel})}`, {method:"DELETE"}); FF.resumo=null; FF.mesano=""; toast("Competência apagada."); await ffCarregarEstado(false); }catch(_){}
+    }
+  });
+  // visão geral
+  $("ff-p-geral").addEventListener("click", e=>{
+    const s=e.target.closest("[data-ffsit]"), c=e.target.closest("[data-ffcausa]"), m=e.target.closest("[data-ffemp]");
+    if(s){ const sit=s.dataset.ffsit; if(sit==="NÃO DIVERGENTE") return; FF.aba="servidores"; FF.pagina=1; FF.chave=""; ffRenderAba().then(()=>{ $("ff-s-situacao").value=sit; ffCarregarServidores(); }); }
+    else if(c){ FF.aba="padroes"; ffRenderAba().then(()=>{ $("ff-r-causa").value = c.dataset.ffcausa==="SEM_DIAGNOSTICO"?"":c.dataset.ffcausa; ffCarregarPadroes(); }); }
+    else if(m){ FF.aba="servidores"; FF.pagina=1; FF.chave=""; ffRenderAba().then(()=>{ $("ff-s-empresa").value=m.dataset.ffemp; ffCarregarServidores(); }); }
+  });
+  // servidores
+  ["ff-s-empresa","ff-s-presenca","ff-s-situacao","ff-s-ordem","ff-s-so-div"].forEach(id=>$(id).addEventListener("change", ()=>{ FF.pagina=1; ffCarregarServidores(); }));
+  let tq=null; $("ff-s-q").addEventListener("input", ()=>{ clearTimeout(tq); tq=setTimeout(()=>{ FF.pagina=1; ffCarregarServidores(); }, 350); });
+  $("ff-s-ant").addEventListener("click", ()=>{ FF.pagina=Math.max(1,FF.pagina-1); ffCarregarServidores(); });
+  $("ff-s-prox").addEventListener("click", ()=>{ FF.pagina++; ffCarregarServidores(); });
+  $("ff-s-chave-chip").addEventListener("click", ()=>{ FF.chave=""; FF.pagina=1; ffCarregarServidores(); });
+  $("ff-s-tbody").addEventListener("click", e=>{ const r=e.target.closest("[data-ffpessoa]"); if(r) ffAbrirContracheque(r.dataset.ffpessoa); });
+  // padrões / cobertura -> servidores filtrados
+  const irServidores = e=>{ const r=e.target.closest("[data-ffchave]"); if(!r) return;
+    FF.chave=r.dataset.ffchave; FF.pagina=1; FF.aba="servidores"; ffRenderAba().then(()=>{ $("ff-s-situacao").value = [...$("ff-s-situacao").options].some(o=>o.value===r.dataset.ffsit2)?r.dataset.ffsit2:""; $("ff-s-so-div").checked = FF_DIVERGENCIAS.includes(r.dataset.ffsit2); ffCarregarServidores(); }); };
+  $("ff-r-tbody").addEventListener("click", irServidores); $("ff-c-tbody").addEventListener("click", irServidores);
+  $("ff-r-situacao").addEventListener("change", ffCarregarPadroes); $("ff-r-causa").addEventListener("change", ffCarregarPadroes);
+  // contracheque
+  $("ff-cc-q").addEventListener("keydown", e=>{ if(e.key==="Enter") ffBuscarServidor(); });
+  $("ff-cc-busca").addEventListener("click", e=>{ const c=e.target.closest("[data-ffpessoa]"); if(c) ffAbrirContracheque(c.dataset.ffpessoa); });
+  $("ff-cc-so-div").addEventListener("change", ()=>ffRenderCc());
+  $("ff-cc").addEventListener("click", e=>{
+    const w=e.target.closest("[data-ffwhy]"), f=e.target.closest("[data-fffonte]"), v=e.target.closest("[data-ffver-chave]");
+    if(w){ const tr=$("ff-why-"+w.dataset.ffwhy); if(tr) tr.hidden=!tr.hidden; }
+    else if(f) ffAbrirFonte(f.dataset.fffonte);
+    else if(v){ FF.chave=v.dataset.ffverChave; FF.pagina=1; FF.aba="servidores"; ffRenderAba().then(()=>{ $("ff-s-situacao").value=v.dataset.ffverSit; $("ff-s-so-div").checked=true; ffCarregarServidores(); }); }
+  });
+  $("ff-fonte-fechar").addEventListener("click", ()=>{ $("ff-modal-fonte").hidden=true; });
+  $("ff-modal-fonte").addEventListener("click", e=>{ if(e.target.id==="ff-modal-fonte") $("ff-modal-fonte").hidden=true; });
+}
+
 </script>
 </body>
 </html>
