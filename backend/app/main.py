@@ -4040,7 +4040,9 @@ def create_app():
     def _ff_resposta_erro(e):
         msg = str(e)
         if 'relation "ff_' in msg and "does not exist" in msg:
-            return jsonify({"erro": "As tabelas da aba Comparar Fichas ainda não existem no banco — rode db/migration_049_folha_fichas.sql no Supabase."}), 503
+            return jsonify({"erro": "As tabelas da aba Comparar Fichas ainda não existem no banco — rode db/migration_049_folha_fichas.sql (e depois a 050_folha_cadastro) no Supabase."}), 503
+        if 'relation "ff_cad_' in msg or "ff_cargas_lado_check" in msg or ('column' in msg and 'does not exist' in msg and 'ff_' in msg):
+            return jsonify({"erro": "O cadastro do Ergon (Funcionários/Vínculos/Eventos/Vantagens/Pensionistas) precisa da migração db/migration_050_folha_cadastro.sql — rode-a no Supabase."}), 503
         if isinstance(e, (folha_fichas.FolhaFichasError, folha_fichas_import.FolhaFichasImportError)):
             return jsonify({"erro": msg}), 400
         raise e
@@ -4088,14 +4090,21 @@ def create_app():
         try:
             pid = _ff_pid()
             lado = d.get("lado")
-            if lado not in ("consist", "ergon"):
-                return jsonify({"erro": "Lado inválido (consist ou ergon)."}), 400
-            mesano = folha_fichas.normalizar_mesano(d.get("mesano"))
             usuario = auth.buscar_usuario_publico(session.get("usuario_id")) or {}
-            folha_fichas_import.apagar_lado(pid, mesano, lado)
-            # a comparação anterior desta competência deixa de valer (os dados mudaram)
-            db.execute(f"DELETE FROM ff_grupos WHERE projeto_id = {db.q(pid)} AND mesano = {db.q(mesano)}::date; "
-                       f"DELETE FROM ff_pessoas WHERE projeto_id = {db.q(pid)} AND mesano = {db.q(mesano)}::date", timeout=300)
+            if lado in folha_fichas_import.LADOS_CADASTRO:
+                # 181ª rodada: cadastro do Ergon (funcionários/vínculos/eventos/vantagens/pensionistas) — vale pro
+                # projeto todo, sem competência; recarregar substitui. Os resultados já calculados
+                # continuam visíveis até o próximo "Reprocessar" (que passa a usar o cadastro novo).
+                folha_fichas_import.apagar_cadastro(pid, lado)
+                mesano = None
+            elif lado in ("consist", "ergon"):
+                mesano = folha_fichas.normalizar_mesano(d.get("mesano"))
+                folha_fichas_import.apagar_lado(pid, mesano, lado)
+                # a comparação anterior desta competência deixa de valer (os dados mudaram)
+                db.execute(f"DELETE FROM ff_grupos WHERE projeto_id = {db.q(pid)} AND mesano = {db.q(mesano)}::date; "
+                           f"DELETE FROM ff_pessoas WHERE projeto_id = {db.q(pid)} AND mesano = {db.q(mesano)}::date", timeout=300)
+            else:
+                return jsonify({"erro": "Lado inválido."}), 400
             carga = db.execute_returning_one(
                 "INSERT INTO ff_cargas (projeto_id, mesano, lado, nome_arquivo, linhas_total, iniciado_por_nome) "
                 f"VALUES ({db.q(pid)}, {db.q(mesano)}, {db.q(lado)}, {db.q(d.get('nome_arquivo'))}, "
@@ -4110,9 +4119,13 @@ def create_app():
             carga = db.fetch_one(f"SELECT * FROM ff_cargas WHERE id = {db.q(carga_id)}")
             if not carga or carga["status"] != "em_andamento":
                 return jsonify({"erro": "Carga não encontrada ou já encerrada."}), 404
-            n = folha_fichas_import.inserir_lote(
-                carga["projeto_id"], carga["mesano"], carga["lado"], request.get_data(),
-                comprimido=request.headers.get("X-Gzip") == "1")
+            if carga["lado"] in folha_fichas_import.LADOS_CADASTRO:
+                n = folha_fichas_import.inserir_lote_cadastro(
+                    carga["projeto_id"], carga["lado"], request.get_data(), comprimido=request.headers.get("X-Gzip") == "1")
+            else:
+                n = folha_fichas_import.inserir_lote(
+                    carga["projeto_id"], carga["mesano"], carga["lado"], request.get_data(),
+                    comprimido=request.headers.get("X-Gzip") == "1")
             db.execute(f"UPDATE ff_cargas SET linhas = linhas + {int(n)} WHERE id = {db.q(carga_id)}")
             return jsonify({"linhas": n})
         except (db.DbError, folha_fichas.FolhaFichasError, folha_fichas_import.FolhaFichasImportError) as e:
@@ -4146,6 +4159,8 @@ def create_app():
         try:
             totais = folha_fichas.processar(pid, mesano, ao_progredir=_prog)
             aviso = f"{totais['pessoas']} servidores, {totais['grupos']} grupos comparados"
+            aviso += (" (com o cadastro do Ergon: vínculos, eventos, vantagens e pensionistas)" if totais.get("cadastro")
+                      else " (sem o cadastro do Ergon — carregue Vínculos, Eventos e Vantagens para o diagnóstico por atributo)")
             db.execute(f"UPDATE ff_cargas SET status = 'concluido', concluido_em = now(), "
                        f"avisos = {db.q(json.dumps([aviso]))}::jsonb WHERE id = {db.q(carga_id)}")
             auditoria.registrar_evento_manual(
@@ -4217,7 +4232,9 @@ def create_app():
                 _ff_pid(), a.get("mesano"), q=a.get("q") or None, empresa=a.get("empresa") or None,
                 presenca=a.get("presenca") or None, situacao=a.get("situacao") or None, chave=a.get("chave") or None,
                 so_divergentes=(a.get("so_divergentes", "1") != "0"), ordem=a.get("ordem") or "soma",
-                pagina=int(a.get("pagina") or 1), tamanho=int(a.get("tamanho") or 50)))
+                pagina=int(a.get("pagina") or 1), tamanho=int(a.get("tamanho") or 50),
+                causa=a.get("causa") or None, tem_atributo=a.get("tem_atributo") or None,
+                situacao_cadastral=a.get("situacao_cadastral") or None))
         except (db.DbError, folha_fichas.FolhaFichasError) as e:
             return _ff_resposta_erro(e)
 

@@ -36,6 +36,7 @@ import re
 from collections import defaultdict
 
 from . import db
+from . import folha_fichas_cadastro as cadastro
 
 TOLERANCIA = 0.05
 ESCOPO_COD_CALC = (1, 7)
@@ -159,13 +160,14 @@ def _proporcao(consist, ergon):
     return None
 
 
-def comparar_pessoa(consist, ergon, idx, formulas, presenca, tem_numfunc=True):
+def comparar_pessoa(consist, ergon, idx, formulas, presenca, tem_numfunc=True, cad=None, ctx=None):
     """Compara UM servidor.
 
     consist: [{empresa, codigo, tipo, valor, ref}] — por verba (já somado)
     ergon:   [{rubrica, vd('P'|'D'), valor, info, deps:set}] — por rubrica (já somado)
     formulas: {rubrica: {...}} dos fontes (pode ser vazio)
     presenca: 'ambos' | 'so_consist' | 'so_ergon'
+    cad/ctx: cadastro do servidor no Ergon e contexto da competência (folha_fichas_cadastro) — opcionais
     Devolve lista de grupos (dicts) com situação/causa."""
     er = {}
     for e in ergon:
@@ -242,21 +244,26 @@ def comparar_pessoa(consist, ergon, idx, formulas, presenca, tem_numfunc=True):
             "_vs": vs, "_rs": rs,
             "valor_consist": vc, "valor_ergon": ve, "dif": dif,
             "situacao": sit, "ignorado": ignorado,
-            "causa": None, "causa_texto": None,
+            "causa": None, "causa_texto": None, "vantagem": None, "tem_atributo": None,
         })
 
-    _diagnosticar(grupos, verbas, er, idx, formulas, presenca)
+    _diagnosticar(grupos, verbas, er, idx, formulas, presenca, cad, ctx, tem_numfunc)
     grupos.sort(key=lambda g: (0 if g["tipo"] == "P" else 1, g["rubricas"] or g["verbas"]))
     for i, g in enumerate(grupos):
         g["ordem"] = i
     return grupos
 
 
-_PRIORIDADE = ["DE_PARA_TROCADO", "CASCATA", "REFERENCIA", "PROPORCAO", "ARREDONDAMENTO",
-               "COMPENSACAO", "NAO_PROGRAMADA", "NAO_CALCULADA", "AUSENTE_CONSIST", "RAIZ"]
+# Ordem de relevância da causa PRINCIPAL (a lista completa de dicas vai em causa_texto).
+# O cadastro (evento/atributo) vem antes das causas genéricas: "sem atributo" explica
+# melhor uma rubrica "não calculada" do que o próprio "não calculada".
+_PRIORIDADE = ["DE_PARA_TROCADO", "VINCULO_DESLIGADO", "SEM_EVENTO_CARGO", "CASCATA", "SEM_PROVIMENTO", "SEM_DESIGNACAO",
+               "SEM_ATRIBUTO", "ATRIBUTO_FORA_VIGENCIA", "ATRIBUTO_OUTRA_VARIANTE", "ATRIBUTO_PARAMETRO", "ATRIBUTO_SO_ERGON",
+               "REFERENCIA", "PROPORCAO", "ARREDONDAMENTO", "COMPENSACAO", "ATRIBUTO_SEM_CALCULO", "NAO_PROGRAMADA",
+               "NAO_CALCULADA", "SEM_FICHA_COM_CADASTRO", "AUSENTE_CONSIST", "ATRIBUTO_OK", "RAIZ"]
 
 
-def _diagnosticar(grupos, verbas, er, idx, formulas, presenca):
+def _diagnosticar(grupos, verbas, er, idx, formulas, presenca, cad=None, ctx=None, tem_numfunc=True):
     divergentes = [g for g in grupos if g["situacao"] not in (S_OK,) and not g["ignorado"]]
     if not divergentes:
         return
@@ -370,6 +377,11 @@ def _diagnosticar(grupos, verbas, er, idx, formulas, presenca):
                     dicas.append(("NAO_CALCULADA", " ".join(partes)))
             elif g["situacao"] == S_AUSENTE_CONSIST:
                 dicas.append(("AUSENTE_CONSIST", "O Ergon pagou e o Consist não — confira se a regra do Ergon deveria se aplicar a este servidor."))
+        # cadastro do Ergon (evento de cargo + atributo): vem na frente, é a evidência mais forte
+        if cad is not None and ctx is not None:
+            d_cad, vant, tem_atr = cadastro.diagnosticar_cadastro(g, verbas, idx, cad, ctx, presenca, tem_numfunc)
+            g["vantagem"], g["tem_atributo"] = vant, tem_atr
+            dicas = d_cad + dicas
         if not dicas:
             continue
         causas = [c for c, _ in dicas]
@@ -380,9 +392,11 @@ def _diagnosticar(grupos, verbas, er, idx, formulas, presenca):
 
 # ---------------------------------------------------------- orquestração (DB)
 
-def _pessoa_id(numfunc, numvinc, matricula):
+def _pessoa_id(numfunc, numvinc, matricula, numpens=0):
+    """"nf/nv" (servidor), "nf/nv/np" (pensionista) ou "M:matrícula" (ficha sem vínculo no Ergon)."""
     if numfunc is not None:
-        return f"{numfunc}/{numvinc if numvinc is not None else 0}"
+        base = f"{numfunc}/{numvinc if numvinc is not None else 0}"
+        return f"{base}/{int(numpens)}" if numpens else base
     return f"M:{matricula or ''}"
 
 
@@ -405,6 +419,75 @@ def _esc(v):
     if v is None or v == "":
         return "\\N"
     return str(v).replace("\\", "\\\\").replace("\t", " ").replace("\r", " ").replace("\n", " ")
+
+
+def _cadastro_carregado(projeto_id):
+    """Quantas linhas de cada tabela do cadastro do Ergon o projeto tem (0 se a migração 050 ainda não rodou)."""
+    pid = db.q(projeto_id)
+    try:
+        return db.fetch_one(
+            f"SELECT (SELECT count(*) FROM ff_cad_funcionarios WHERE projeto_id = {pid}) AS funcionarios, "
+            f"(SELECT count(*) FROM ff_cad_vinculos WHERE projeto_id = {pid}) AS vinculos, "
+            f"(SELECT count(*) FROM ff_cad_eventos WHERE projeto_id = {pid}) AS eventos, "
+            f"(SELECT count(*) FROM ff_cad_vantagens WHERE projeto_id = {pid}) AS vantagens, "
+            f"(SELECT count(*) FROM ff_cad_pensionistas WHERE projeto_id = {pid}) AS pensionistas, "
+            f"(SELECT count(*) FROM ff_cad_tipos_evento WHERE projeto_id = {pid}) AS tipos_evento")
+    except db.DbError:
+        return {"funcionarios": 0, "vinculos": 0, "eventos": 0, "vantagens": 0, "pensionistas": 0, "tipos_evento": 0}
+
+
+def _tem_colunas_novas():
+    """A migração 050 acrescenta colunas em ff_grupos/ff_pessoas; sem ela o motor grava no formato antigo."""
+    try:
+        r = db.fetch_one("SELECT count(*) AS n FROM information_schema.columns "
+                         "WHERE table_name IN ('ff_grupos', 'ff_pessoas') AND column_name IN ('tem_atributo', 'tem_evento', 'numpens')")
+        return (r or {}).get("n", 0) >= 3
+    except db.DbError:
+        return False
+
+
+def _modo_atributos(projeto_id, mesano, ini, fim):
+    """Pra cada vantagem do de-para: o parâmetro migrado (VALOR) costuma ser igual à REFERÊNCIA do Consist
+    ('ref') ou ao VALOR em R$ ('valor')? Só quando >= 60% dos servidores seguem a mesma relação o motor aponta
+    'parâmetro diferente' — senão (ex.: VALOR = nº de quinquênios, referência = percentual) não há como afirmar."""
+    pid, md = db.q(projeto_id), db.q(mesano)
+    rows = db.fetch_all(f"""
+        WITH dp AS (SELECT DISTINCT empresa_verba, atributo FROM ff_depara
+                    WHERE projeto_id = {pid} AND atributo IS NOT NULL AND atributo <> ''),
+        c AS (SELECT numfunc, numvinc, empresa || ' ' || codigo AS ev, sum(valor) AS valor, max(referencia) AS ref
+              FROM ff_consist WHERE projeto_id = {pid} AND mesano = {md}::date AND numfunc IS NOT NULL
+              GROUP BY numfunc, numvinc, empresa, codigo),
+        j AS (SELECT dp.atributo, c.valor, c.ref, v.valor AS pv
+              FROM c JOIN dp ON dp.empresa_verba = c.ev
+              JOIN ff_cad_vantagens v ON v.projeto_id = {pid} AND v.numfunc = c.numfunc AND v.numvinc = c.numvinc
+                   AND v.vantagem = dp.atributo AND v.valor IS NOT NULL
+                   AND (v.dtini IS NULL OR v.dtini <= {db.q(fim)}::date) AND (v.dtfim IS NULL OR v.dtfim >= {db.q(ini)}::date))
+        SELECT atributo, count(*) AS n,
+               count(*) FILTER (WHERE ref IS NOT NULL AND abs(pv - ref) < 0.0051) AS n_ref,
+               count(*) FILTER (WHERE abs(pv - valor) <= 0.05) AS n_valor
+        FROM j GROUP BY atributo""")
+    modos = {}
+    for r in rows:
+        n = r["n"] or 0
+        if n < 5:
+            continue
+        pr, pv = r["n_ref"] / n, r["n_valor"] / n
+        if max(pr, pv) >= cadastro.LIMIAR_MODO_ATRIBUTO:
+            modos[r["atributo"]] = {"modo": "ref" if pr >= pv else "valor", "pct": 100 * max(pr, pv), "n": n}
+    return modos
+
+
+def _tipos_evento(projeto_id):
+    """TIPOEVENTO (maiúsculo) -> NATUREZA_PRINCIPAL, da planilha de tipos de evento (opcional)."""
+    return {r["tipoevento"].strip().upper(): (r["natureza_principal"] or "").strip().upper()
+            for r in db.fetch_all(f"SELECT tipoevento, natureza_principal FROM ff_cad_tipos_evento WHERE projeto_id = {db.q(projeto_id)}")}
+
+
+def _agrupar(rows, chave="numfunc"):
+    d = {}
+    for r in rows:
+        d.setdefault(r[chave], []).append(r)
+    return d
 
 
 def processar(projeto_id, mesano, ao_progredir=None):
@@ -433,42 +516,96 @@ def processar(projeto_id, mesano, ao_progredir=None):
     escopo = ",".join(str(x) for x in ESCOPO_COD_CALC)
     totais = {"pessoas": 0, "grupos": 0}
     passos = list(range(BALDES)) + [-1]
+    # cadastro do Ergon (181ª rodada) — opcional: sem ele o motor roda como antes
+    cargas_cad = _cadastro_carregado(projeto_id)
+    novas = _tem_colunas_novas()
+    usa_cad = novas and any(cargas_cad[k] for k in ("vinculos", "eventos", "vantagens"))
+    usa_pens = bool(novas and cargas_cad["pensionistas"])
+    ctx = None
+    if usa_cad:
+        ini_m, fim_m = cadastro.limites_mes(mesano)
+        modos = _modo_atributos(projeto_id, mesano, ini_m, fim_m) if cargas_cad["vantagens"] else {}
+        ctx = cadastro.novo_ctx(mesano, cargas_cad["vinculos"], cargas_cad["eventos"], cargas_cad["vantagens"], modos,
+                                tipos=_tipos_evento(projeto_id) if cargas_cad["tipos_evento"] else None)
+    totais["cadastro"] = {k: int(v) for k, v in cargas_cad.items()} if (usa_cad or usa_pens) else None
     for i, k in enumerate(passos):
         filtro_c = (f"mod(numfunc, {BALDES}) = {k}" if k >= 0 else "numfunc IS NULL")
         filtro_e = (f"mod(numfunc, {BALDES}) = {k}" if k >= 0 else "false")
+        # Ficha do Consist sem NUMFUNC = pensionista (ou vínculo não migrado): liga pela matrícula
+        # (13 primeiros caracteres) ao FLEX_CAMPO_14 da planilha de pensionistas -> NUMFUNC/NUMVINC/NUMPENS.
+        pens_cte = (
+            "WITH pm AS (SELECT DISTINCT ON (substr(matricula, 1, 13)) substr(matricula, 1, 13) AS m13, numfunc, numvinc, numpens "
+            f"FROM ff_cad_pensionistas WHERE projeto_id = {pid} AND matricula IS NOT NULL "
+            "ORDER BY substr(matricula, 1, 13), numfunc, numvinc, numpens) " if usa_pens else "")
         rows_c = db.fetch_all(
-            "SELECT numfunc, numvinc, matricula, max(empresa) AS empresa, max(emp_codigo) AS emp_codigo, "
-            "max(cod_lotacao) AS cod_lotacao, tipo_pag, codigo, sum(valor) AS valor, max(referencia) AS referencia "
-            f"FROM ff_consist WHERE projeto_id = {pid} AND mesano = {md}::date AND {filtro_c} "
-            f"AND (cod_calc IS NULL OR cod_calc IN ({escopo})) "
-            "GROUP BY numfunc, numvinc, matricula, tipo_pag, codigo"
+            pens_cte +
+            "SELECT numfunc, numvinc, numpens, matricula, max(empresa) AS empresa, max(emp_codigo) AS emp_codigo, "
+            "max(cod_lotacao) AS cod_lotacao, tipo_pag, codigo, sum(valor) AS valor, max(referencia) AS referencia FROM ("
+            "SELECT " + ("coalesce(c.numfunc, pm.numfunc) AS numfunc, coalesce(c.numvinc, pm.numvinc) AS numvinc, coalesce(pm.numpens, 0) AS numpens, "
+                         if usa_pens else "c.numfunc, c.numvinc, 0 AS numpens, ") +
+            "c.matricula, c.empresa, c.emp_codigo, c.cod_lotacao, c.tipo_pag, c.codigo, c.valor, c.referencia "
+            f"FROM ff_consist c " + ("LEFT JOIN pm ON c.numfunc IS NULL AND pm.m13 = substr(c.matricula, 1, 13) " if usa_pens else "") +
+            f"WHERE c.projeto_id = {pid} AND c.mesano = {md}::date AND (c.cod_calc IS NULL OR c.cod_calc IN ({escopo}))"
+            f") x WHERE {filtro_c} "
+            "GROUP BY numfunc, numvinc, numpens, matricula, tipo_pag, codigo"
         )
         rows_e = db.fetch_all(
-            "SELECT numfunc, numvinc, rubrica, desc_vant, max(emp_codigo) AS emp_codigo, sum(valor) AS valor, "
-            "count(DISTINCT numpens) FILTER (WHERE numpens IS NOT NULL) AS pensionistas, "
+            "SELECT numfunc, numvinc, coalesce(numpens, 0) AS numpens, rubrica, desc_vant, max(emp_codigo) AS emp_codigo, sum(valor) AS valor, "
             "string_agg(DISTINCT NULLIF(info, ''), ' | ') AS info, string_agg(DISTINCT NULLIF(deps, ''), ',') AS deps "
             f"FROM ff_ergon WHERE projeto_id = {pid} AND mesano = {md}::date AND {filtro_e} "
-            "GROUP BY numfunc, numvinc, rubrica, desc_vant"
+            "GROUP BY numfunc, numvinc, coalesce(numpens, 0), rubrica, desc_vant"
         )
+        vincs = evs = vants = {}
+        vinc_matric = {}
+        pens_info = {}
+        if usa_pens and k >= 0:
+            pens_info = {(r["numfunc"], r["numvinc"], r["numpens"]): r for r in db.fetch_all(
+                "SELECT numfunc, numvinc, numpens, nome, cpf, matricula FROM ff_cad_pensionistas "
+                f"WHERE projeto_id = {pid} AND mod(numfunc, {BALDES}) = {k}")}
+        if usa_cad and k >= 0:
+            fb = f"mod(numfunc, {BALDES}) = {k}"
+            bp = f"projeto_id = {pid} AND {fb}"
+            if cargas_cad["vinculos"]:
+                vincs = {(r["numfunc"], r["numvinc"]): r for r in db.fetch_all(
+                    "SELECT numfunc, numvinc, matricula, emp_codigo, regimejur, tipovinc, categoria, numvincant, numvincpos, orgao94, tipoapos, "
+                    "to_char(dtnom, 'YYYY-MM-DD') AS dtnom, to_char(dtexerc, 'YYYY-MM-DD') AS dtexerc, "
+                    "to_char(dtaposent, 'YYYY-MM-DD') AS dtaposent, to_char(dtvac, 'YYYY-MM-DD') AS dtvac "
+                    f"FROM ff_cad_vinculos WHERE {bp}")}
+            if cargas_cad["eventos"]:
+                evs = _agrupar(db.fetch_all(
+                    "SELECT numfunc, numvinc, tipoevento, formaprov, cargo, setor, referencia, jornada, "
+                    "to_char(dtini, 'YYYY-MM-DD') AS dtini, to_char(dtfim, 'YYYY-MM-DD') AS dtfim "
+                    f"FROM ff_cad_eventos WHERE {bp}"))
+            if cargas_cad["vantagens"]:
+                vants = _agrupar(db.fetch_all(
+                    "SELECT numfunc, numvinc, vantagem, rubrica, valor, info, valor2, valor3, obs_migracao, obs, "
+                    "to_char(dtini, 'YYYY-MM-DD') AS dtini, to_char(dtfim, 'YYYY-MM-DD') AS dtfim "
+                    f"FROM ff_cad_vantagens WHERE {bp}"))
+        elif usa_cad and cargas_cad["vinculos"]:
+            mats = sorted({r["matricula"][:13] for r in rows_c if r["matricula"]})
+            if mats:
+                vinc_matric = {r["m13"]: r for r in db.fetch_all(
+                    "SELECT DISTINCT ON (substr(matricula, 1, 13)) substr(matricula, 1, 13) AS m13, numfunc, numvinc FROM ff_cad_vinculos "
+                    f"WHERE projeto_id = {pid} AND substr(matricula, 1, 13) IN ({','.join(db.q(m) for m in mats)}) "
+                    "ORDER BY substr(matricula, 1, 13), numfunc, numvinc")}
         pessoas = {}
 
-        def _p(pidk, numfunc=None, numvinc=None, matricula=None):
+        def _p(pidk, numfunc=None, numvinc=None, matricula=None, numpens=0):
             return pessoas.setdefault(pidk, {
                 "numfunc": numfunc, "numvinc": numvinc, "matricula": matricula, "empresa": None,
-                "emp_codigo": None, "cod_lotacao": None, "consist": [], "ergon": [], "pensionistas": 0,
+                "emp_codigo": None, "cod_lotacao": None, "consist": [], "ergon": [], "numpens": int(numpens or 0),
             })
 
         for r in rows_c:
-            p = _p(_pessoa_id(r["numfunc"], r["numvinc"], r["matricula"]), r["numfunc"], r["numvinc"], r["matricula"])
+            p = _p(_pessoa_id(r["numfunc"], r["numvinc"], r["matricula"], r["numpens"]), r["numfunc"], r["numvinc"], r["matricula"], r["numpens"])
             p["empresa"] = p["empresa"] or r["empresa"]
             p["emp_codigo"] = p["emp_codigo"] or r["emp_codigo"]
             p["cod_lotacao"] = p["cod_lotacao"] or r["cod_lotacao"]
             p["consist"].append({"empresa": r["empresa"], "codigo": r["codigo"], "tipo": r["tipo_pag"],
                                  "valor": float(r["valor"]), "ref": float(r["referencia"]) if r["referencia"] is not None else None})
         for r in rows_e:
-            p = _p(_pessoa_id(r["numfunc"], r["numvinc"], None), r["numfunc"], r["numvinc"])
+            p = _p(_pessoa_id(r["numfunc"], r["numvinc"], None, r["numpens"]), r["numfunc"], r["numvinc"], None, r["numpens"])
             p["emp_codigo"] = p["emp_codigo"] or r["emp_codigo"]
-            p["pensionistas"] = max(p["pensionistas"], r["pensionistas"] or 0)
             p["ergon"].append({"rubrica": r["rubrica"], "vd": "P" if r["desc_vant"] == 1 else "D", "valor": float(r["valor"]),
                                "info": r["info"], "deps": set(x for x in (r["deps"] or "").split(",") if x)})
         out_g, out_p = [], []
@@ -482,34 +619,63 @@ def processar(projeto_id, mesano, ao_progredir=None):
             # várias empresas do legado podem aparecer pro mesmo servidor (raro): usa a de maior valor
             if p["consist"]:
                 p["empresa"] = max(p["consist"], key=lambda c: c["valor"])["empresa"]
-            gs = comparar_pessoa(p["consist"], p["ergon"], idx, formulas, pres, tem_numfunc=p["numfunc"] is not None)
+            cad = None
+            if usa_cad:
+                if p["numfunc"] is not None:
+                    vi = vincs.get((p["numfunc"], p["numvinc"]))
+                    ant = (vi or {}).get("numvincant")
+                    ev_p = [e for e in evs.get(p["numfunc"], []) if e["numvinc"] == p["numvinc"]]
+                    ev_a = [e for e in evs.get(p["numfunc"], []) if ant is not None and e["numvinc"] == ant]
+                    va_p = [v for v in vants.get(p["numfunc"], []) if v["numvinc"] == p["numvinc"]]
+                    cad = cadastro.montar_cad(vi, ev_p, ev_a, va_p, ctx, pensionista=bool(p["numpens"]))
+                    if p["numpens"]:
+                        cad["numpens"] = p["numpens"]
+                        cad["numfunc"], cad["numvinc"] = p["numfunc"], p["numvinc"]
+                        cad["pensionista"] = pens_info.get((p["numfunc"], p["numvinc"], p["numpens"]))
+                        cad["situacao_cadastral"] = cad["situacao_cadastral"] or "Pensionista"
+                else:
+                    cad = {"matricula": p["matricula"], "vinculo_por_matricula": vinc_matric.get((p["matricula"] or "")[:13]),
+                           "vinculo": None, "vantagens": [], "eventos": [], "cargo": None, "funcao": None,
+                           "tem_evento": None, "situacao_cadastral": None, "sit_cod": None}
+            gs = comparar_pessoa(p["consist"], p["ergon"], idx, formulas, pres, tem_numfunc=p["numfunc"] is not None, cad=cad, ctx=ctx)
             qtd = sum(1 for g in gs if not g["ignorado"])
             div = [g for g in gs if g["situacao"] in SIT_DIVERGENTES and not g["ignorado"]]
             pc = sum(c["valor"] for c in p["consist"] if c["tipo"] == "P")
             dc = sum(c["valor"] for c in p["consist"] if c["tipo"] == "D")
             pe = sum(e["valor"] for e in p["ergon"] if e["vd"] == "P")
             de = sum(e["valor"] for e in p["ergon"] if e["vd"] == "D")
-            out_p.append("\t".join([
+            linha_p = [
                 projeto_id, mesano, _esc(pidk), _esc(p["numfunc"]), _esc(p["numvinc"]), _esc(p["matricula"]),
                 _esc(p["empresa"]), _esc(p["emp_codigo"]), _esc(p["cod_lotacao"]), pres, str(qtd), str(len(div)),
                 str(_r2(pc)), str(_r2(dc)), str(_r2(pe)), str(_r2(de)),
-                str(_r2(sum(abs(g["dif"]) for g in div))), str(p["pensionistas"]),
-            ]) + "\n")
+                str(_r2(sum(abs(g["dif"]) for g in div))), "1" if p["numpens"] else "0",
+            ]
+            if novas:
+                vi = (cad or {}).get("vinculo") or {}
+                cg = (cad or {}).get("cargo") or {}
+                linha_p += [_esc(p["numpens"] or None), _esc((cad or {}).get("tem_evento")), _esc((cad or {}).get("situacao_cadastral")), _esc(cg.get("cargo")),
+                            _esc(cg.get("referencia")), _esc(vi.get("regimejur")), _esc(vi.get("tipovinc")), _esc(vi.get("categoria"))]
+            out_p.append("\t".join(linha_p) + "\n")
             for g in gs:
-                out_g.append("\t".join([
+                linha_g = [
                     projeto_id, mesano, _esc(pidk), _esc(g["chave"]), g["tipo"], _esc(g["verbas"]), _esc(g["rubricas"]),
                     str(g["valor_consist"]), str(g["valor_ergon"]), str(g["dif"]), _esc(g["situacao"]),
                     _esc(g["causa"]), _esc(g["causa_texto"]), "t" if g["ignorado"] else "f", str(g["ordem"]),
-                ]) + "\n")
+                ]
+                if novas:
+                    linha_g += [_esc(g.get("vantagem")), _esc(g.get("tem_atributo"))]
+                out_g.append("\t".join(linha_g) + "\n")
         if out_p:
             db.execute_stream(
                 "BEGIN;\nCOPY ff_pessoas (projeto_id, mesano, pessoa_id, numfunc, numvinc, matricula, empresa, emp_codigo, "
                 "cod_lotacao, presenca, qtd_grupos, qtd_divergentes, prov_consist, desc_consist, prov_ergon, desc_ergon, "
-                "soma_abs_dif, pensionistas) FROM STDIN WITH (FORMAT text);\n", out_p, "\\.\nCOMMIT;\n", timeout=600)
+                "soma_abs_dif, pensionistas" + (", numpens, tem_evento, situacao_cadastral, cargo, referencia, regimejur, tipovinc, categoria" if novas else "")
+                + ") FROM STDIN WITH (FORMAT text);\n", out_p, "\\.\nCOMMIT;\n", timeout=600)
         if out_g:
             db.execute_stream(
                 "BEGIN;\nCOPY ff_grupos (projeto_id, mesano, pessoa_id, chave, tipo, verbas, rubricas, valor_consist, valor_ergon, "
-                "dif, situacao, causa, causa_texto, ignorado, ordem) FROM STDIN WITH (FORMAT text);\n", out_g, "\\.\nCOMMIT;\n", timeout=600)
+                "dif, situacao, causa, causa_texto, ignorado, ordem" + (", vantagem, tem_atributo" if novas else "")
+                + ") FROM STDIN WITH (FORMAT text);\n", out_g, "\\.\nCOMMIT;\n", timeout=600)
         totais["pessoas"] += len(out_p)
         totais["grupos"] += len(out_g)
         if ao_progredir:
@@ -547,7 +713,19 @@ def estado_cargas(projeto_id):
         "SELECT id, lado, status, nome_arquivo, linhas, linhas_total, mensagem_erro, avisos, to_char(mesano, 'YYYY-MM-DD') AS mesano, "
         "iniciado_por_nome, criado_em, concluido_em "
         f"FROM ff_cargas WHERE projeto_id = {pid} ORDER BY criado_em DESC LIMIT 12")
-    return {"depara": dep, "fontes": fon, "cargas": cargas}
+    cad = _cadastro_carregado(projeto_id)
+    ultimas = {}
+    try:
+        for r in db.fetch_all(
+                "SELECT DISTINCT ON (lado) lado, nome_arquivo, concluido_em FROM ff_cargas "
+                f"WHERE projeto_id = {pid} AND status = 'concluido' AND lado IN ('funcionarios', 'vinculos', 'eventos', 'vantagens', 'pensionistas', 'tipos_evento') "
+                "ORDER BY lado, concluido_em DESC"):
+            ultimas[r["lado"]] = r
+    except db.DbError:
+        pass
+    cadastro_estado = {k: {"linhas": int(cad[k]), "arquivo": (ultimas.get(k) or {}).get("nome_arquivo"),
+                           "em": (ultimas.get(k) or {}).get("concluido_em")} for k in ("funcionarios", "vinculos", "eventos", "vantagens", "pensionistas", "tipos_evento")}
+    return {"depara": dep, "fontes": fon, "cargas": cargas, "cadastro": cadastro_estado}
 
 
 def _nomes(projeto_id):
@@ -595,7 +773,16 @@ def resumo(projeto_id, mesano):
                count(*) FILTER (WHERE qtd_divergentes > 0) AS com_divergencia,
                COALESCE(sum(soma_abs_dif), 0) AS soma_abs_dif
         FROM ff_pessoas WHERE {base} GROUP BY 1 ORDER BY count(*) DESC""")
-    return {"pessoas": pessoas, "por_situacao": por_situacao, "por_causa": por_causa, "por_empresa": por_empresa}
+    cad = {"por_tem_evento": [], "por_situacao_cadastral": [], "por_atributo": []}
+    if _tem_colunas_novas():
+        cad["por_tem_evento"] = db.fetch_all(
+            f"SELECT tem_evento, count(*) AS pessoas FROM ff_pessoas WHERE {base} AND tem_evento IS NOT NULL GROUP BY 1 ORDER BY 2 DESC")
+        cad["por_situacao_cadastral"] = db.fetch_all(
+            f"SELECT situacao_cadastral, count(*) AS pessoas FROM ff_pessoas WHERE {base} AND situacao_cadastral IS NOT NULL GROUP BY 1 ORDER BY 2 DESC")
+        cad["por_atributo"] = db.fetch_all(
+            f"SELECT tem_atributo, count(*) AS grupos FROM ff_grupos WHERE {base} AND NOT ignorado AND tem_atributo IS NOT NULL "
+            f"AND situacao IN {_sql_in(SIT_DIVERGENTES)} GROUP BY 1 ORDER BY 2 DESC")
+    return {"pessoas": pessoas, "por_situacao": por_situacao, "por_causa": por_causa, "por_empresa": por_empresa, "cadastro": cad}
 
 
 def ranking_rubricas(projeto_id, mesano, limite=40, situacao=None, causa=None, escopo="divergencias"):
@@ -636,9 +823,10 @@ def _rotulo_chave(chave, rubricas, verbas, rub):
 
 
 def listar_pessoas(projeto_id, mesano, q=None, empresa=None, presenca=None, situacao=None, chave=None,
-                   so_divergentes=True, ordem="soma", pagina=1, tamanho=50):
+                   so_divergentes=True, ordem="soma", pagina=1, tamanho=50, causa=None, tem_atributo=None, situacao_cadastral=None):
     mesano = normalizar_mesano(mesano)
     pid, md = db.q(projeto_id), db.q(mesano)
+    novas = _tem_colunas_novas()
     w = [f"p.projeto_id = {pid}", f"p.mesano = {md}::date"]
     if q:
         qq = q.strip()
@@ -646,7 +834,23 @@ def listar_pessoas(projeto_id, mesano, q=None, empresa=None, presenca=None, situ
         cond = [f"p.matricula ILIKE {like}", f"p.pessoa_id ILIKE {like}"]
         if qq.isdigit():
             cond.append(f"p.numfunc = {int(qq)}")
+        if novas:
+            cond.append(f"f.nome ILIKE {like}")
+            cond.append(f"pe.nome ILIKE {like}")
+            cpf_like = db.q(re.sub(r"[^0-9]", "", qq) + "%") if re.sub(r"[^0-9]", "", qq) else None
+            cond.append(f"f.cpf LIKE {cpf_like}" if cpf_like else "false")
+            cond.append(f"pe.cpf LIKE {cpf_like}" if cpf_like else "false")
         w.append("(" + " OR ".join(cond) + ")")
+    if novas and situacao_cadastral:
+        w.append(f"p.situacao_cadastral = {db.q(situacao_cadastral)}")
+    if novas and (causa or tem_atributo):
+        sub = ["g.projeto_id = p.projeto_id", "g.mesano = p.mesano", "g.pessoa_id = p.pessoa_id", "NOT g.ignorado",
+               f"g.situacao IN {_sql_in(SIT_DIVERGENTES)}"]
+        if causa:
+            sub.append(f"g.causa = {db.q(causa)}")
+        if tem_atributo:
+            sub.append(f"g.tem_atributo = {db.q(tem_atributo)}")
+        w.append("EXISTS (SELECT 1 FROM ff_grupos g WHERE " + " AND ".join(sub) + ")")
     if empresa:
         w.append(f"p.empresa = {db.q(empresa)}")
     if presenca:
@@ -665,13 +869,17 @@ def listar_pessoas(projeto_id, mesano, q=None, empresa=None, presenca=None, situ
     order_by = {"soma": "p.soma_abs_dif DESC", "qtd": "p.qtd_divergentes DESC, p.soma_abs_dif DESC",
                 "matricula": "p.matricula NULLS LAST, p.numfunc"}.get(ordem, "p.soma_abs_dif DESC")
     onde = " AND ".join(w)
-    total = db.fetch_one(f"SELECT count(*) AS n FROM ff_pessoas p WHERE {onde}")["n"]
+    juncao = ("LEFT JOIN ff_cad_funcionarios f ON f.projeto_id = p.projeto_id AND f.numfunc = p.numfunc "
+              "LEFT JOIN ff_cad_pensionistas pe ON pe.projeto_id = p.projeto_id AND pe.numfunc = p.numfunc "
+              "AND pe.numvinc = p.numvinc AND pe.numpens = p.numpens AND p.numpens > 0" if novas else "")
+    total = db.fetch_one(f"SELECT count(*) AS n FROM ff_pessoas p {juncao} WHERE {onde}")["n"]
     pagina = max(1, int(pagina))
     tamanho = min(max(1, int(tamanho)), 200)
+    extra = (", COALESCE(pe.nome, f.nome) AS nome, p.numpens, p.cargo, p.referencia, p.situacao_cadastral, p.tem_evento" if novas else "")
     itens = db.fetch_all(
         "SELECT p.pessoa_id, p.numfunc, p.numvinc, p.matricula, p.empresa, p.cod_lotacao, p.presenca, p.qtd_grupos, "
-        "p.qtd_divergentes, p.prov_consist, p.desc_consist, p.prov_ergon, p.desc_ergon, p.soma_abs_dif, p.pensionistas "
-        f"FROM ff_pessoas p WHERE {onde} ORDER BY {order_by} OFFSET {(pagina - 1) * tamanho} LIMIT {tamanho}")
+        f"p.qtd_divergentes, p.prov_consist, p.desc_consist, p.prov_ergon, p.desc_ergon, p.soma_abs_dif, p.pensionistas{extra} "
+        f"FROM ff_pessoas p {juncao} WHERE {onde} ORDER BY {order_by} OFFSET {(pagina - 1) * tamanho} LIMIT {tamanho}")
     return {"total": total, "pagina": pagina, "tamanho": tamanho, "itens": itens}
 
 
@@ -685,8 +893,14 @@ def contracheque(projeto_id, mesano, pessoa_id):
         raise FolhaFichasError("Servidor não encontrado nesta competência (reprocessar?).")
     grupos = db.fetch_all(f"SELECT * FROM ff_grupos WHERE {base} ORDER BY ordem")
     escopo = ",".join(str(x) for x in ESCOPO_COD_CALC)
-    if p["numfunc"] is not None:
-        fc, fe = f"numfunc = {int(p['numfunc'])} AND numvinc = {int(p['numvinc'] or 0)}", f"numfunc = {int(p['numfunc'])} AND numvinc = {int(p['numvinc'] or 0)}"
+    npens = int(p.get("numpens") or 0)
+    if p["numfunc"] is not None and npens:
+        # pensionista: a ficha do Consist não tem NUMFUNC — liga pela matrícula (13 primeiros caracteres)
+        fc = f"numfunc IS NULL AND substr(matricula, 1, 13) = {db.q((p['matricula'] or '')[:13])}"
+        fe = f"numfunc = {int(p['numfunc'])} AND numvinc = {int(p['numvinc'] or 0)} AND coalesce(numpens, 0) = {npens}"
+    elif p["numfunc"] is not None:
+        fc = f"numfunc = {int(p['numfunc'])} AND numvinc = {int(p['numvinc'] or 0)}"
+        fe = f"numfunc = {int(p['numfunc'])} AND numvinc = {int(p['numvinc'] or 0)} AND coalesce(numpens, 0) = 0"
     else:
         fc, fe = f"numfunc IS NULL AND matricula = {db.q(p['matricula'])}", "false"
     linhas_c = db.fetch_all(
@@ -724,7 +938,47 @@ def contracheque(projeto_id, mesano, pessoa_id):
         + ",".join(db.q(x) for x in sorted({r for g in grupos if g['rubricas'] for r in g['rubricas'].split(',') if r})) + ")"
     ) if any(g["rubricas"] for g in grupos) else []
     return {"pessoa": p, "grupos": grupos, "consist": linhas_c, "ergon": linhas_e,
-            "outros_calculos_consist": outros, "iguais": iguais, "formulas": {f["rubrica"]: f for f in formulas}}
+            "outros_calculos_consist": outros, "iguais": iguais, "formulas": {f["rubrica"]: f for f in formulas},
+            "cadastro": _cadastro_servidor(projeto_id, mesano, p)}
+
+
+def _cadastro_servidor(projeto_id, mesano, p):
+    """Cadastro do servidor no Ergon (nome, vínculo, eventos e vantagens) com a vigência avaliada na competência."""
+    if p["numfunc"] is None:
+        return None
+    pid = db.q(projeto_id)
+    nf, nv = int(p["numfunc"]), int(p["numvinc"] or 0)
+    ini, fim = cadastro.limites_mes(mesano)
+    try:
+        tipos = _tipos_evento(projeto_id)
+        func = db.fetch_one(f"SELECT nome, cpf FROM ff_cad_funcionarios WHERE projeto_id = {pid} AND numfunc = {nf}")
+        npens = int(p.get("numpens") or 0)
+        pens = db.fetch_one(
+            "SELECT nome, cpf, numpens, matricula FROM ff_cad_pensionistas "
+            f"WHERE projeto_id = {pid} AND numfunc = {nf} AND numvinc = {nv} AND numpens = {npens}") if npens else None
+        vinc = db.fetch_one(
+            "SELECT matricula, emp_codigo, regimejur, tipovinc, categoria, tipoapos, numvincant, numvincpos, orgao94, "
+            "to_char(dtnom, 'YYYY-MM-DD') AS dtnom, to_char(dtexerc, 'YYYY-MM-DD') AS dtexerc, "
+            "to_char(dtaposent, 'YYYY-MM-DD') AS dtaposent, to_char(dtvac, 'YYYY-MM-DD') AS dtvac "
+            f"FROM ff_cad_vinculos WHERE projeto_id = {pid} AND numfunc = {nf} AND numvinc = {nv}")
+        eventos = db.fetch_all(
+            "SELECT tipoevento, formaprov, cargo, setor, referencia, jornada, to_char(dtini, 'YYYY-MM-DD') AS dtini, "
+            f"to_char(dtfim, 'YYYY-MM-DD') AS dtfim FROM ff_cad_eventos WHERE projeto_id = {pid} AND numfunc = {nf} "
+            "ORDER BY dtini DESC NULLS LAST LIMIT 40")
+        vants = db.fetch_all(
+            "SELECT vantagem, rubrica, valor, info, valor2, valor3, obs_migracao, obs, to_char(dtini, 'YYYY-MM-DD') AS dtini, "
+            f"to_char(dtfim, 'YYYY-MM-DD') AS dtfim FROM ff_cad_vantagens WHERE projeto_id = {pid} AND numfunc = {nf} AND numvinc = {nv} "
+            "ORDER BY vantagem")
+    except db.DbError:
+        return None
+    for e in eventos:
+        e["vigente"] = cadastro._vigente(e["dtini"], e["dtfim"], ini, fim)
+        e["natureza"] = cadastro.natureza_rotulo(e, tipos)
+    for v in vants:
+        v["vigente"] = cadastro._vigente(v["dtini"], v["dtfim"], ini, fim)
+    if not (func or vinc or eventos or vants or pens):
+        return None
+    return {"funcionario": func, "pensionista": pens, "vinculo": vinc, "eventos": eventos, "vantagens": vants}
 
 
 def apagar_competencia(projeto_id, mesano):
@@ -746,17 +1000,19 @@ def exportar_xlsx(projeto_id, mesano):
     ws = wb.active
     ws.title = "Divergências"
     ws.append(["Matrícula", "NUMFUNC", "NUMVINC", "Empresa", "Tipo", "Verbas Consist", "Rubricas Ergon", "Nome da rubrica",
-               "Valor Consist", "Valor Ergon", "Diferença", "Situação", "Causa", "Diagnóstico"])
+               "Valor Consist", "Valor Ergon", "Diferença", "Situação", "Causa", "Diagnóstico", "Atributo esperado", "Tem atributo"])
+    novas = _tem_colunas_novas()
     cur = db.fetch_all(
         "SELECT p.matricula, p.numfunc, p.numvinc, p.empresa, g.tipo, g.verbas, g.rubricas, g.chave, g.valor_consist, "
-        "g.valor_ergon, g.dif, g.situacao, g.causa, g.causa_texto "
-        "FROM ff_grupos g JOIN ff_pessoas p USING (projeto_id, mesano, pessoa_id) "
+        "g.valor_ergon, g.dif, g.situacao, g.causa, g.causa_texto" + (", g.vantagem, g.tem_atributo " if novas else " ")
+        + "FROM ff_grupos g JOIN ff_pessoas p USING (projeto_id, mesano, pessoa_id) "
         f"WHERE g.projeto_id = {pid} AND g.mesano = {md}::date AND NOT g.ignorado AND g.situacao <> {db.q(S_OK)} "
         "ORDER BY abs(g.dif) DESC LIMIT 200000")
     for r in cur:
         ws.append([r["matricula"], r["numfunc"], r["numvinc"], r["empresa"], r["tipo"], r["verbas"], r["rubricas"],
                    _rotulo_chave(r["chave"], r["rubricas"], r["verbas"], rub), float(r["valor_consist"]),
-                   float(r["valor_ergon"]), float(r["dif"]), r["situacao"], r["causa"], r["causa_texto"]])
+                   float(r["valor_ergon"]), float(r["dif"]), r["situacao"], r["causa"], r["causa_texto"],
+                   r.get("vantagem"), r.get("tem_atributo")])
     ws.freeze_panes = "A2"
     buf = io.BytesIO()
     wb.save(buf)

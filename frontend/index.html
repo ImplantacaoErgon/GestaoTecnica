@@ -360,6 +360,10 @@
   .ff-slot-t{font-weight:700;font-size:13px;}
   .ff-slot .btn{align-self:flex-start;cursor:pointer;}
   .ff-slot-ok{border-color:var(--ok);}
+  .ff-slot-titulo{font-weight:700;font-size:13px;margin:10px 0 0;}
+  .ff-cad-card summary{cursor:pointer;font-weight:700;}
+  .ff-cad-grid{display:flex;gap:18px;flex-wrap:wrap;margin:8px 0;}
+  .ff-vig{font-size:11px;}
   .ff-prog{height:7px;background:var(--border);border-radius:4px;overflow:hidden;}
   .ff-prog > div{height:100%;width:0;background:var(--accent);transition:width .2s;}
   .ff-abas{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--border);margin:6px 0 14px;}
@@ -1982,6 +1986,55 @@
           <div class="ff-prog"><div id="ff-ergon-prog"></div></div>
         </div>
       </div>
+      <!-- 181ª rodada — pedido do usuário (verbatim): "vou incluir mais 4 planilhas: Funcionarios - as pessoas
+           migradas / Vínculos / Eventos de Cargos - é onde estão cargo, lotação e referencia salarias / Vantagens -
+           São os atributos. As tabelas Eventos e Vantagens abrangem mais de 80% de todo o cálculo" -->
+      <div class="ff-slot-titulo">Cadastro do Ergon <span class="muted">(recomendado — habilita o diagnóstico por atributo e por evento de cargo; vale para o projeto todo até ser reenviado)</span></div>
+      <div class="ff-slots">
+        <div class="ff-slot" id="ff-slot-funcionarios">
+          <div class="ff-slot-t">5 · Funcionários</div>
+          <div class="muted" id="ff-funcionarios-status">Nenhum arquivo carregado.</div>
+          <label class="btn secondary small">📂 Escolher CSV de funcionários<input type="file" id="ff-funcionarios-file" accept=".csv,.txt" hidden></label>
+          <div class="ff-prog"><div id="ff-funcionarios-prog"></div></div>
+          <div class="muted">As pessoas migradas: nome e CPF.</div>
+        </div>
+        <div class="ff-slot" id="ff-slot-vinculos">
+          <div class="ff-slot-t">6 · Vínculos</div>
+          <div class="muted" id="ff-vinculos-status">Nenhum arquivo carregado.</div>
+          <label class="btn secondary small">📂 Escolher CSV de vínculos<input type="file" id="ff-vinculos-file" accept=".csv,.txt" hidden></label>
+          <div class="ff-prog"><div id="ff-vinculos-prog"></div></div>
+          <div class="muted">Regime, tipo, categoria, vacância e aposentadoria.</div>
+        </div>
+        <div class="ff-slot" id="ff-slot-eventos">
+          <div class="ff-slot-t">7 · Eventos de cargo</div>
+          <div class="muted" id="ff-eventos-status">Nenhum arquivo carregado.</div>
+          <label class="btn secondary small">📂 Escolher CSV de eventos<input type="file" id="ff-eventos-file" accept=".csv,.txt" hidden></label>
+          <div class="ff-prog"><div id="ff-eventos-prog"></div></div>
+          <div class="muted">Cargo, lotação, referência salarial e jornada.</div>
+        </div>
+        <div class="ff-slot" id="ff-slot-vantagens">
+          <div class="ff-slot-t">8 · Vantagens (atributos)</div>
+          <div class="muted" id="ff-vantagens-status">Nenhum arquivo carregado.</div>
+          <label class="btn secondary small">📂 Escolher CSV de vantagens<input type="file" id="ff-vantagens-file" accept=".csv,.txt" hidden></label>
+          <div class="ff-prog"><div id="ff-vantagens-prog"></div></div>
+          <div class="muted">Os atributos do servidor (VANTAGEM = R + rubrica).</div>
+        </div>
+        <div class="ff-slot" id="ff-slot-tipos_evento">
+          <div class="ff-slot-t">10 · Tipos de evento (opcional)</div>
+          <div class="muted" id="ff-tipos_evento-status">Nenhum arquivo carregado.</div>
+          <label class="btn secondary small">📂 Escolher CSV de tipo_evento_<input type="file" id="ff-tipos_evento-file" accept=".csv,.txt" hidden></label>
+          <div class="ff-prog"><div id="ff-tipos_evento-prog"></div></div>
+          <div class="muted">NATUREZA_PRINCIPAL: separa provimento (cargo) de designação/substituição (função) com exatidão.</div>
+        </div>
+        <div class="ff-slot" id="ff-slot-pensionistas">
+          <div class="ff-slot-t">9 · Pensionistas</div>
+          <div class="muted" id="ff-pensionistas-status">Nenhum arquivo carregado.</div>
+          <label class="btn secondary small">📂 Escolher CSV de pensionistas<input type="file" id="ff-pensionistas-file" accept=".csv,.txt" hidden></label>
+          <div class="ff-prog"><div id="ff-pensionistas-prog"></div></div>
+          <div class="muted">Liga a ficha do Consist (sem NUMFUNC) ao Ergon pela matrícula = FLEX_CAMPO_14.</div>
+        </div>
+      </div>
+      <div class="muted" id="ff-cad-aviso" style="margin-bottom:8px;"></div>
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
         <button class="btn" id="ff-processar" disabled>▶ Processar comparação</button>
         <span class="muted" id="ff-proc-status"></span>
@@ -2008,16 +2061,19 @@
     <div class="ff-painel" id="ff-p-geral"></div>
     <div class="ff-painel" id="ff-p-servidores" hidden>
       <div class="filters">
-        <input type="text" id="ff-s-q" placeholder="Matrícula, NUMFUNC ou NUMFUNC/NUMVINC">
+        <input type="text" id="ff-s-q" placeholder="Matrícula, NUMFUNC, nome ou CPF">
         <select id="ff-s-empresa"><option value="">Empresa (todas)</option></select>
         <select id="ff-s-presenca"><option value="">Presença (todas)</option><option value="ambos">Nos dois sistemas</option><option value="so_consist">Só no Consist</option><option value="so_ergon">Só no Ergon</option></select>
         <select id="ff-s-situacao"><option value="">Situação (qualquer divergência)</option></select>
+        <select id="ff-s-causa"><option value="">Causa provável (todas)</option></select>
+        <select id="ff-s-atributo"><option value="">Atributo (qualquer)</option><option value="Não">Sem o atributo esperado</option><option value="Sim">Com o atributo vigente</option></select>
+        <select id="ff-s-sitcad"><option value="">Cadastro (qualquer)</option></select>
         <select id="ff-s-ordem"><option value="soma">Maior diferença (R$)</option><option value="qtd">Mais divergências</option><option value="matricula">Matrícula</option></select>
         <label style="display:inline-flex;gap:5px;align-items:center;font-size:12.5px;"><input type="checkbox" id="ff-s-so-div" checked> Só com divergência</label>
         <span id="ff-s-chave-chip"></span>
       </div>
       <div class="table-wrap"><table class="ff-tab">
-        <thead><tr><th>Matrícula</th><th>NUMFUNC/VINC</th><th>Emp.</th><th>Presença</th><th class="ff-num">Proventos C × E</th><th class="ff-num">Descontos C × E</th><th class="ff-num">Líquido Δ</th><th class="ff-num">Diverg.</th><th class="ff-num">Σ |Δ|</th></tr></thead>
+        <thead><tr><th>Matrícula</th><th>Nome</th><th>NUMFUNC/VINC</th><th>Emp.</th><th>Cargo · Ref.</th><th>Presença</th><th class="ff-num">Proventos C × E</th><th class="ff-num">Descontos C × E</th><th class="ff-num">Líquido Δ</th><th class="ff-num">Diverg.</th><th class="ff-num">Σ |Δ|</th></tr></thead>
         <tbody id="ff-s-tbody"></tbody>
       </table></div>
       <div style="display:flex;gap:10px;align-items:center;margin-top:10px;"><button class="btn secondary small" id="ff-s-ant">‹ Anterior</button><span class="muted" id="ff-s-pag"></span><button class="btn secondary small" id="ff-s-prox">Próxima ›</button></div>
@@ -2042,7 +2098,7 @@
     </div>
     <div class="ff-painel" id="ff-p-contracheque" hidden>
       <div class="filters">
-        <input type="text" id="ff-cc-q" placeholder="Buscar servidor por matrícula ou NUMFUNC e pressione Enter" style="max-width:380px;">
+        <input type="text" id="ff-cc-q" placeholder="Buscar servidor por matrícula, NUMFUNC, nome ou CPF e pressione Enter" style="max-width:380px;">
         <label style="display:inline-flex;gap:5px;align-items:center;font-size:12.5px;"><input type="checkbox" id="ff-cc-so-div"> Mostrar só divergências</label>
         <span id="ff-cc-busca"></span>
       </div>
@@ -14219,7 +14275,18 @@ const FF_CAUSA = {
   DE_PARA_TROCADO: "De-para possivelmente trocado", COMPENSACAO: "Compensa com outra rubrica", CASCATA: "Efeito cascata (reflexo)",
   RAIZ: "Causa raiz provável", NAO_CALCULADA: "Ergon não calculou", NAO_PROGRAMADA: "Rubrica sem fórmula/origem",
   AUSENTE_CONSIST: "Só o Ergon pagou", DE_PARA: "Mapeamento / vínculo", SEM_DIAGNOSTICO: "Sem diagnóstico automático",
+  // 181ª rodada — diagnóstico pelo cadastro do Ergon
+  SEM_ATRIBUTO: "Servidor sem o atributo (vantagem)", ATRIBUTO_FORA_VIGENCIA: "Atributo fora da vigência",
+  ATRIBUTO_OUTRA_VARIANTE: "Atributo em outra variante", ATRIBUTO_PARAMETRO: "Parâmetro do atributo diferente do Consist",
+  ATRIBUTO_SO_ERGON: "Atributo só existe no Ergon", ATRIBUTO_SEM_CALCULO: "Atributo vigente, mas rubrica não calculada",
+  ATRIBUTO_OK: "Atributo conferido (causa na fórmula)", SEM_EVENTO_CARGO: "Sem evento de cargo vigente",
+  SEM_PROVIMENTO: "Sem provimento (cargo)", SEM_DESIGNACAO: "Sem designação (função)", VINCULO_DESLIGADO: "Vínculo desligado",
+  APOSENTADO_SEM_FICHA: "Aposentado sem ficha no Ergon", NAO_MIGRADO: "Vínculo/pensionista não migrado",
+  SEM_FICHA_COM_CADASTRO: "Cadastrado, mas sem ficha calculada", PENSIONISTA_SEM_FICHA: "Pensionista sem ficha calculada",
 };
+const FF_CAD_LADOS = ["funcionarios","vinculos","eventos","vantagens","pensionistas","tipos_evento"];
+const ffDt = iso => iso ? String(iso).slice(0,10).split("-").reverse().join("/") : "—";
+const ffCpf = c => { const d=String(c||"").replace(/\D/g,""); return d.length===11 ? `•••.${d.slice(3,6)}.${d.slice(6,9)}-••` : (c?"••••":"—"); };
 const FF_DIVERGENCIAS = ["RUBRICA SIGEP NÃO CALCULADA","RUBRICA SIGEP NÃO PROGRAMADA","RUBRICA CONSIST A MAIOR","RUBRICA SIGEP A MAIOR","RUBRICA CONSIST AUSENTE FF"];
 
 function ffN(v){ return Number(v||0).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2}); }
@@ -14243,6 +14310,14 @@ async function ffCarregarEstado(manterSelecao){
   $("ff-slot-depara").classList.toggle("ff-slot-ok", !!d.linhas);
   $("ff-fontes-status").textContent = f.formulas ? `${ffI(f.formulas)} rubricas com fórmula · ${f.arquivo||""}` : "Nenhum fonte carregado.";
   $("ff-slot-fontes").classList.toggle("ff-slot-ok", !!f.formulas);
+  const cad = est.cadastro || {};
+  for(const l of FF_CAD_LADOS){
+    const c = cad[l] || {};
+    $(`ff-${l}-status`).textContent = c.linhas ? `${ffI(c.linhas)} linhas${c.arquivo?" · "+c.arquivo:""}${c.em?" ("+new Date(c.em).toLocaleDateString("pt-BR")+")":""}` : "Nenhum arquivo carregado.";
+    $(`ff-slot-${l}`).classList.toggle("ff-slot-ok", !!c.linhas);
+  }
+  const faltam = [["vinculos","Vínculos"],["eventos","Eventos de cargo"],["vantagens","Vantagens"]].filter(([l])=>!(cad[l]&&cad[l].linhas)).map(x=>x[1]);
+  $("ff-cad-aviso").textContent = faltam.length ? `Sem o cadastro completo o diagnóstico fica limitado — faltam: ${faltam.join(", ")}.` : "Cadastro carregado: depois de trocar qualquer um destes arquivos, use ↻ Reprocessar na competência para aplicar.";
   const sel = $("ff-mesano"), atual = manterSelecao===false ? "" : (FF.mesano || sel.value);
   sel.innerHTML = `<option value="">Competência…</option>` + FF.competencias.map(c=>`<option value="${c.mesano}">${c.rotulo}${c.pessoas?"":" (não processada)"}</option>`).join("");
   const proc = FF.competencias.filter(c=>c.pessoas>0);
@@ -14272,7 +14347,7 @@ async function ffRenderAba(){
     $("ff-p-geral").innerHTML = msg; if(FF.aba==="geral") return;
     if(FF.aba==="padroes") $("ff-r-tbody").innerHTML = `<tr class="empty-row"><td colspan="6">Sem dados.</td></tr>`;
     if(FF.aba==="cobertura") $("ff-c-tbody").innerHTML = `<tr class="empty-row"><td colspan="4">Sem dados.</td></tr>`;
-    if(FF.aba==="servidores") $("ff-s-tbody").innerHTML = `<tr class="empty-row"><td colspan="9">Sem dados.</td></tr>`;
+    if(FF.aba==="servidores") $("ff-s-tbody").innerHTML = `<tr class="empty-row"><td colspan="11">Sem dados.</td></tr>`;
     return;
   }
   if(!FF.resumo || FF.resumo._mesano!==FF.mesano){
@@ -14297,9 +14372,14 @@ function ffPreencherFiltros(){
     el.innerHTML = `<option value="">${base}</option>` + sits.map(s=>`<option value="${esc(s)}">${esc(s)}</option>`).join("");
     el.value = cur;
   }
-  const rc=$("ff-r-causa"), cur=rc.value;
-  rc.innerHTML = `<option value="">Causa provável (todas)</option>` + Object.keys(FF_CAUSA).map(k=>`<option value="${k}">${FF_CAUSA[k]}</option>`).join("");
-  rc.value = cur;
+  const causasOpt = Object.keys(FF_CAUSA).map(k=>`<option value="${k}">${FF_CAUSA[k]}</option>`).join("");
+  for(const id of ["ff-r-causa","ff-s-causa"]){
+    const el=$(id), cur=el.value;
+    el.innerHTML = `<option value="">Causa provável (todas)</option>` + causasOpt; el.value = cur;
+  }
+  const sc=$("ff-s-sitcad"), cs=sc.value, cadr = r.cadastro || {};
+  sc.innerHTML = `<option value="">Cadastro (qualquer)</option>` + (cadr.por_situacao_cadastral||[]).map(x=>`<option value="${esc(x.situacao_cadastral)}">${esc(x.situacao_cadastral)} (${ffI(x.pessoas)})</option>`).join("");
+  sc.value = cs;
 }
 
 // ---------------------------------------------------------------- visão geral
@@ -14333,28 +14413,50 @@ function ffRenderGeral(){
           <div class="ff-num">${ffI(c.grupos)}</div></div>`).join("") || `<div class="muted">Nenhuma divergência.</div>`; })()}
       </div>
     </div>
+    ${ffCardCadastro(r)}
     <div class="card"><h3>Por empresa (legado)</h3><div class="table-wrap"><table class="ff-tab">
       <thead><tr><th>Empresa</th><th class="ff-num">Servidores</th><th class="ff-num">Com divergência</th><th class="ff-num">%</th><th class="ff-num">Σ |Δ| (R$)</th></tr></thead>
       <tbody>${r.por_empresa.map(e=>`<tr class="ff-click" data-ffemp="${esc(e.empresa)}"><td>${esc(e.empresa)}</td><td class="ff-num">${ffI(e.pessoas)}</td><td class="ff-num">${ffI(e.com_divergencia)}</td>
         <td class="ff-num">${(Number(e.com_divergencia)/Math.max(Number(e.pessoas),1)*100).toLocaleString("pt-BR",{maximumFractionDigits:1})}%</td><td class="ff-num">${ffN(e.soma_abs_dif)}</td></tr>`).join("")}</tbody></table></div></div>`;
 }
 
+function ffCardCadastro(r){
+  const c = r.cadastro || {};
+  if(!(c.por_tem_evento||[]).length && !(c.por_situacao_cadastral||[]).length && !(c.por_atributo||[]).length) return "";
+  const lista = (itens, rot, attr)=>itens.length ? `<div style="min-width:260px;flex:1;"><div class="muted" style="margin-bottom:4px;">${rot}</div>${itens.map(x=>`<div class="ff-barra" style="grid-template-columns:1fr auto;" ${attr?`data-${attr[0]}="${esc(x[attr[1]])}"`:""}><div>${esc(x[attr?attr[1]:"k"]??"")}</div><div class="ff-num">${ffI(x.n)}</div></div>`).join("")}</div>` : "";
+  const ev = (c.por_tem_evento||[]).map(x=>({k:x.tem_evento, n:x.pessoas}));
+  const sc = (c.por_situacao_cadastral||[]).map(x=>({situacao_cadastral:x.situacao_cadastral, n:x.pessoas}));
+  const at = (c.por_atributo||[]).map(x=>({tem_atributo:x.tem_atributo, rot: x.tem_atributo==="Sim"?"Atributo existe e está vigente":"Servidor sem o atributo esperado", n:x.grupos}));
+  return `<div class="card"><h3>Cadastro do Ergon × divergências</h3>
+    <div class="view-sub" style="margin-top:-6px;">O que o cadastro (vínculos, eventos de cargo e vantagens) revelou. Clique numa linha de situação ou de atributo para ver os servidores.</div>
+    <div class="ff-cad-grid">
+      ${lista(ev, "Eventos de cargo vigentes na competência (servidores)", null)}
+      ${lista(sc, "Situação cadastral (servidores)", ["ffsitcad","situacao_cadastral"])}
+      ${at.length?`<div style="min-width:260px;flex:1;"><div class="muted" style="margin-bottom:4px;">Rubricas divergentes com atributo (grupos)</div>${at.map(x=>`<div class="ff-barra" style="grid-template-columns:1fr auto;" data-ffatr="${esc(x.tem_atributo)}"><div>${esc(x.rot)}</div><div class="ff-num">${ffI(x.n)}</div></div>`).join("")}</div>`:""}
+    </div></div>`;
+}
+
 // ---------------------------------------------------------------- servidores
 async function ffCarregarServidores(){
   const q = {q:$("ff-s-q").value.trim(), empresa:$("ff-s-empresa").value, presenca:$("ff-s-presenca").value,
-    situacao:$("ff-s-situacao").value, ordem:$("ff-s-ordem").value, so_divergentes:$("ff-s-so-div").checked?"1":"0",
+    situacao:$("ff-s-situacao").value, causa:$("ff-s-causa").value, tem_atributo:$("ff-s-atributo").value,
+    situacao_cadastral:$("ff-s-sitcad").value, ordem:$("ff-s-ordem").value, so_divergentes:$("ff-s-so-div").checked?"1":"0",
     chave:FF.chave, pagina:FF.pagina, tamanho:FF.tamanho};
   Object.keys(q).forEach(k=>{ if(q[k]===""||q[k]==null) delete q[k]; });
+  const meu = FF._seqServ = (FF._seqServ||0) + 1;   // respostas fora de ordem (filtros trocados rápido) são descartadas
   let r; try{ r = await api(`/folha-fichas/pessoas?${ffQS(q)}`); }catch(e){ return; }
+  if(meu!==FF._seqServ) return;
   const pres = {ambos:"Ambos", so_consist:"Só Consist", so_ergon:"Só Ergon"};
   $("ff-s-tbody").innerHTML = r.itens.length ? r.itens.map(p=>`
     <tr class="ff-click" data-ffpessoa="${esc(p.pessoa_id)}">
-      <td class="ff-cod">${esc(p.matricula||"—")}</td><td class="ff-cod">${p.numfunc!=null?p.numfunc+"/"+(p.numvinc??""):"—"}</td><td>${esc(p.empresa||"—")}</td>
+      <td class="ff-cod">${esc(p.matricula||"—")}</td><td>${esc(p.nome||"—")}${p.numpens?` <span class="muted">(pensionista)</span>`:""}</td>
+      <td class="ff-cod">${p.numfunc!=null?p.numfunc+"/"+(p.numvinc??"")+(p.numpens?"/"+p.numpens:""):"—"}</td><td>${esc(p.empresa||"—")}</td>
+      <td class="muted" title="${esc(p.situacao_cadastral||"")}">${esc(p.cargo||"—")}${p.referencia?` · ${esc(p.referencia)}`:""}</td>
       <td>${pres[p.presenca]||p.presenca}</td>
       <td class="ff-num">${ffN(p.prov_consist)} × ${ffN(p.prov_ergon)}</td><td class="ff-num">${ffN(p.desc_consist)} × ${ffN(p.desc_ergon)}</td>
       <td>${ffDif((p.prov_consist-p.desc_consist)-(p.prov_ergon-p.desc_ergon))}</td>
       <td class="ff-num">${p.qtd_divergentes}/${p.qtd_grupos}</td><td class="ff-num">${ffN(p.soma_abs_dif)}</td></tr>`).join("")
-    : `<tr class="empty-row"><td colspan="9">Nenhum servidor encontrado com estes filtros.</td></tr>`;
+    : `<tr class="empty-row"><td colspan="11">Nenhum servidor encontrado com estes filtros.</td></tr>`;
   const ate = Math.min(r.pagina*r.tamanho, r.total);
   $("ff-s-pag").textContent = r.total ? `${ffI((r.pagina-1)*r.tamanho+1)}–${ffI(ate)} de ${ffI(r.total)}` : "0 resultados";
   $("ff-s-ant").disabled = r.pagina<=1; $("ff-s-prox").disabled = ate>=r.total;
@@ -14416,6 +14518,7 @@ function ffRenderCc(){
     for(let i=0;i<n;i++){
       html += `<tr class="${divergente?"ff-div":""}">${linhaC(L[i])}`;
       if(i===0) html += `<td class="ff-mid" rowspan="${n}">${g.ignorado?pill("CONSIGNAÇÃO","faint"):ffBadge(g.situacao)}<div style="margin-top:4px;">${ffDif(g.dif)}</div>${g.ignorado?`<div class="muted">não comparada</div>`:""}
+        ${g.vantagem&&!g.ignorado?`<div style="margin-top:3px;" title="Atributo esperado pelo de-para">${g.tem_atributo==="Sim"?pill("🏷 atributo ok","ok"):g.tem_atributo==="Não"?pill("🏷 sem atributo","danger"):""}<div class="muted ff-vig">${esc(g.vantagem)}</div></div>`:""}
         ${n>1?`<div class="muted" style="margin-top:2px;">soma: ${ffN(g.valor_consist)} × ${ffN(g.valor_ergon)}</div>`:""}
         ${g.causa_texto&&!g.ignorado?`<button class="btn ghost small" data-ffwhy="${gi}" style="margin-top:4px;">💡 Por quê?</button>`:""}</td>`;
       html += `${linhaE(R[i])}</tr>`;
@@ -14431,18 +14534,19 @@ function ffRenderCc(){
   $("ff-cc").innerHTML = `
     <div class="card" style="padding:12px 16px;">
       <div style="display:flex;gap:18px;flex-wrap:wrap;align-items:center;">
+        ${(()=>{ const cd=d.cadastro||{}; const nm=(cd.pensionista&&cd.pensionista.nome)||(cd.funcionario&&cd.funcionario.nome); return nm?`<div><div class="muted">${p.numpens?"Pensionista":"Servidor"}</div><b>${esc(nm)}</b></div>`:""; })()}
         <div><div class="muted">Matrícula</div><b class="ff-cod">${esc(p.matricula||"—")}</b></div>
-        <div><div class="muted">NUMFUNC/VINC</div><b class="ff-cod">${p.numfunc!=null?p.numfunc+"/"+(p.numvinc??""):"não migrado"}</b></div>
+        <div><div class="muted">NUMFUNC/VINC${p.numpens?"/PENS":""}</div><b class="ff-cod">${p.numfunc!=null?p.numfunc+"/"+(p.numvinc??"")+(p.numpens?"/"+p.numpens:""):"não migrado"}</b></div>
         <div><div class="muted">Empresa</div><b>${esc(p.empresa||"—")}</b></div>
         <div><div class="muted">Lotação (Consist)</div><b class="ff-cod">${esc(p.cod_lotacao||"—")}</b></div>
         <div><div class="muted">Líquido Consist</div><b class="ff-num">${ffN(liqC)}</b></div>
         <div><div class="muted">Líquido Ergon</div><b class="ff-num">${ffN(liqE)}</b></div>
         <div><div class="muted">Diferença</div>${ffDif(liqC-liqE)}</div>
         <div><div class="muted">Divergências</div><b>${p.qtd_divergentes}</b> de ${p.qtd_grupos}</div>
-        ${p.pensionistas?`<div class="muted">⚠ ${p.pensionistas} pensionista(s) na ficha do Ergon (somados)</div>`:""}
         ${Number(d.outros_calculos_consist.n)?`<div class="muted">+ ${ffI(d.outros_calculos_consist.n)} linha(s) de outros cálculos (13º/férias etc.) fora desta comparação</div>`:""}
       </div>
     </div>
+    ${ffCadastroCc(d)}
     <div class="ff-cc-wrap"><table class="ff-cc">
       <thead><tr><th colspan="4" class="ff-lado-c">CONSIST (legado)</th><th class="ff-mid" style="text-align:center;">Comparação</th><th colspan="4" class="ff-lado-e">ERGON</th></tr>
       <tr><th class="ff-lado-c">Verba</th><th class="ff-lado-c">Descrição</th><th class="ff-lado-c">Ref.</th><th class="ff-lado-c ff-num">Valor</th><th class="ff-mid"></th><th class="ff-lado-e">Rubrica</th><th class="ff-lado-e">Descrição</th><th class="ff-lado-e">Cálculo</th><th class="ff-lado-e ff-num">Valor</th></tr></thead>
@@ -14479,7 +14583,7 @@ async function ffBuscarServidor(){
   let r; try{ r = await api(`/folha-fichas/pessoas?${ffQS({q, so_divergentes:"0", tamanho:12})}`); }catch(e){ return; }
   if(!r.itens.length){ $("ff-cc-busca").textContent = "Nenhum servidor encontrado."; return; }
   if(r.itens.length===1){ $("ff-cc-busca").textContent=""; return ffAbrirContracheque(r.itens[0].pessoa_id); }
-  $("ff-cc-busca").innerHTML = r.itens.map(p=>`<span class="ff-chip" data-ffpessoa="${esc(p.pessoa_id)}">${esc(p.matricula||"")} · ${p.numfunc??"—"}/${p.numvinc??""}</span>`).join("");
+  $("ff-cc-busca").innerHTML = r.itens.map(p=>`<span class="ff-chip" data-ffpessoa="${esc(p.pessoa_id)}">${esc(p.matricula||"")} · ${p.numfunc??"—"}/${p.numvinc??""}${p.numpens?"/"+p.numpens:""}${p.nome?" · "+esc(p.nome):""}</span>`).join("");
 }
 
 // ---------------------------------------------------------------- upload (filtro no navegador)
@@ -14645,12 +14749,122 @@ async function ffProcessar(mesano){
   await ffCarregarEstado();
 }
 
+// ---------------------------------------------------------------- cadastro do Ergon (181ª rodada)
+// Cartão do cadastro no contracheque: quem é, vínculo, cargo/referência, e as tabelas de eventos e vantagens
+// com a vigência avaliada NA COMPETÊNCIA (é o que explica "rubrica não calculada").
+function ffCadastroCc(d){
+  const cd = d.cadastro, p = d.pessoa;
+  if(!cd) return `<div class="muted" style="margin:8px 2px;">Sem cadastro do Ergon para este servidor${p.numfunc==null?" (ficha do Consist sem NUMFUNC e matrícula fora de Vínculos/Pensionistas — vínculo ainda não migrado)":" — carregue Funcionários, Vínculos, Eventos e Vantagens e reprocesse a competência"}.</div>`;
+  const v = cd.vinculo || {}, f = cd.pensionista || cd.funcionario || {};
+  const cel = (rot, val)=>`<div><div class="muted">${rot}</div><b>${val||"—"}</b></div>`;
+  const vigPill = x => x ? pill("vigente","ok") : pill("fora da competência","faint");
+  const evs = cd.eventos || [], vants = cd.vantagens || [];
+  const vigEv = evs.filter(e=>e.vigente), vigVa = vants.filter(x=>x.vigente);
+  const resumoLinha = [p.situacao_cadastral?pill(p.situacao_cadastral, ["Pensionista","Aposentado"].includes(p.situacao_cadastral)?"accent":"warn"):"", p.tem_evento?pill(p.tem_evento,"faint"):""].join(" ");
+  return `<details class="card ff-cad-card" style="padding:10px 16px;margin-top:8px;" ${p.situacao_cadastral&&!["Aposentado","Pensionista"].includes(p.situacao_cadastral)?"open":""}>
+    <summary>🗂 Cadastro no Ergon ${resumoLinha}</summary>
+    <div class="ff-cad-grid">
+      ${cel(p.numpens?"Pensionista":"Nome", esc(f.nome||(cd.funcionario&&cd.funcionario.nome)||""))}
+      ${cel("CPF", ffCpf(f.cpf||(cd.funcionario&&cd.funcionario.cpf)))}
+      ${cel("Matrícula (vínculo)", `<span class="ff-cod">${esc(v.matricula||"")}</span>`)}
+      ${cel("Regime / Tipo / Categoria", [v.regimejur,v.tipovinc,v.categoria].filter(Boolean).map(esc).join(" · "))}
+      ${cel("Nomeação / Exercício", `${ffDt(v.dtnom)} / ${ffDt(v.dtexerc)}`)}
+      ${cel("Aposentadoria / Vacância", `${ffDt(v.dtaposent)} / ${ffDt(v.dtvac)}`)}
+      ${cel("Cargo vigente", esc(p.cargo||""))}
+      ${cel("Referência salarial", esc(p.referencia||""))}
+    </div>
+    <details open><summary class="muted" style="font-weight:600;">Eventos de cargo (${ffI(evs.length)}${vigEv.length?` · ${vigEv.length} vigente(s) na competência`:" · nenhum vigente na competência"})</summary>
+      <div class="table-wrap"><table class="ff-tab"><thead><tr><th>Natureza</th><th>Evento</th><th>Cargo</th><th>Referência</th><th>Setor</th><th>Jornada</th><th>Início</th><th>Fim</th><th>Na competência</th></tr></thead>
+      <tbody>${evs.map(e=>`<tr><td>${esc(e.natureza)}</td><td>${esc(e.tipoevento||"")}${e.formaprov?` <span class="muted">(${esc(e.formaprov)})</span>`:""}</td><td>${esc(e.cargo||"")}</td><td>${esc(e.referencia||"")}</td><td>${esc(e.setor||"")}</td><td>${esc(e.jornada||"")}</td><td>${ffDt(e.dtini)}</td><td>${ffDt(e.dtfim)}</td><td>${vigPill(e.vigente)}</td></tr>`).join("")||`<tr class="empty-row"><td colspan="9">Nenhum evento de cargo no cadastro.</td></tr>`}</tbody></table></div>
+    </details>
+    <details open><summary class="muted" style="font-weight:600;">Vantagens / atributos (${ffI(vants.length)}${vants.length?` · ${vigVa.length} vigente(s)`:""})</summary>
+      <div class="table-wrap"><table class="ff-tab"><thead><tr><th>Vantagem</th><th class="ff-num">Valor</th><th>Info</th><th>Início</th><th>Fim</th><th>Origem</th><th>Na competência</th></tr></thead>
+      <tbody>${vants.map(x=>`<tr><td class="ff-cod">${esc(x.vantagem)}</td><td class="ff-num">${x.valor==null?"—":ffN(x.valor)}</td><td>${esc(x.info||"")}</td><td>${ffDt(x.dtini)}</td><td>${ffDt(x.dtfim)}</td><td class="muted">${x.obs_migracao?"migração":esc(x.obs||"manual")}</td><td>${vigPill(x.vigente)}</td></tr>`).join("")||`<tr class="empty-row"><td colspan="7">Nenhuma vantagem no cadastro.</td></tr>`}</tbody></table></div>
+    </details>
+  </details>`;
+}
+
+// Carga dos arquivos do cadastro (sem competência). O navegador lê o CSV, escolhe só as colunas úteis e manda em TSV.
+const ffInt = s => { s=String(s||"").trim(); return /^-?\d+$/.test(s) ? s : ""; };
+const ffData = s => { // dd/mm/yy | dd/mm/yyyy -> aaaa-mm-dd (ano de 2 dígitos: <60 = 20xx)
+  const m = String(s||"").trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})/); if(!m) return "";
+  let a = Number(m[3]); if(m[3].length===2) a += a<60 ? 2000 : 1900;
+  return `${String(a).padStart(4,"0")}-${m[2].padStart(2,"0")}-${m[1].padStart(2,"0")}`;
+};
+const FF_CAD = {
+  funcionarios: {rot:"funcionários", obrig:["NUMERO","NOME"], pk:[0],
+    linha:(g)=>[ffInt(g("NUMERO")),ffSan(g("NOME")),ffSan(g("CPF"))]},
+  vinculos: {rot:"vínculos", obrig:["NUMFUNC","NUMERO","MATRICULA"], pk:[0,1],
+    linha:(g)=>[ffInt(g("NUMFUNC")),ffInt(g("NUMERO")),ffSan(g("MATRICULA")),ffInt(g("EMP_CODIGO")),ffSan(g("REGIMEJUR")),ffSan(g("TIPOVINC")),
+      ffSan(g("CATEGORIA")),ffData(g("DTNOM")),ffData(g("DTEXERC")),ffData(g("DTAPOSENT")),ffData(g("DTVAC")),ffSan(g("TIPOAPOS")),
+      ffInt(g("NUMVINCANT")),ffInt(g("NUMVINCPOS")),ffSan(g("FLEX_CAMPO_17"))]},
+  eventos: {rot:"eventos de cargo", obrig:["NUMFUNC","NUMVINC","DTINI","CARGO"], pk:null, exige:[1,2],
+    linha:(g)=>[ffInt(g("NUMEV")),ffInt(g("NUMFUNC")),ffInt(g("NUMVINC")),ffSan(g("TIPOEVENTO")),ffSan(g("FORMAPROV")),ffData(g("DTINI")),ffData(g("DTFIM")),
+      ffSan(g("CARGO")),ffSan(g("SETOR")),ffSan(g("REFERENCIA")),ffSan(g("JORNADA")),ffInt(g("EMP_CODIGO"))]},
+  vantagens: {rot:"vantagens", obrig:["NUMFUNC","NUMVINC","VANTAGEM","DTINI","VALOR"], pk:null, exige:[0,1,2],
+    linha:(g)=>{ const obs = ffSan(g("OBS")), auto = /^Carga Autom/i.test(obs);
+      return [ffInt(g("NUMFUNC")),ffInt(g("NUMVINC")),ffSan(g("VANTAGEM")),ffData(g("DTINI")),ffData(g("DTFIM")),ffDec(g("VALOR")),ffSan(g("INFO")),
+        ffDec(g("VALOR2")),ffDec(g("VALOR3")),auto?"t":"f",auto?"":obs.slice(0,200)]; }},
+  tipos_evento: {rot:"tipos de evento", obrig:["TIPOEVENTO","NATUREZA_PRINCIPAL"], pk:[0],
+    linha:(g)=>[ffSan(g("TIPOEVENTO")),ffSan(g("NOME")),ffSan(g("NATUREZA")),ffSan(g("NATUREZA_PRINCIPAL"))]},
+  pensionistas: {rot:"pensionistas", obrig:["NUMFUNC","NUMVINC","NUMERO","FLEX_CAMPO_14"], pk:[0,1,2],
+    linha:(g)=>[ffInt(g("NUMFUNC")),ffInt(g("NUMVINC")),ffInt(g("NUMERO")),ffSan(g("NOME")),ffSan(g("CPF")),ffInt(g("EMP_CODIGO")),ffSan(g("FLEX_CAMPO_14"))]},
+};
+async function ffCarregarCadastro(lado, file){
+  const spec = FF_CAD[lado], st = $(`ff-${lado}-status`), barra = $(`ff-${lado}-prog`);
+  barra.style.width = "0%";
+  let idx=null, lidas=0, malformadas=0, semChave=0, duplicadas=0, carga=null;
+  const reg = new Map(); let seq = 0;   // chave -> linha (última vence); sem PK = lista
+  const t0 = Date.now();
+  try{
+    await ffLerLinhas(file, async (linhas, frac)=>{
+      for(const ln of linhas){
+        if(!ln) continue;
+        if(!idx){ idx = ffIndiceCab(ln, spec.obrig); continue; }
+        lidas++;
+        const f = ln.split(";");
+        if(f.length!==idx._n){ malformadas++; continue; }
+        const g = nome => (nome in idx) ? f[idx[nome]] : "";
+        const l = spec.linha(g);
+        const obrig = spec.pk || spec.exige || [];
+        if(obrig.some(i=>l[i]==="")){ semChave++; continue; }
+        if(spec.pk){ const k = spec.pk.map(i=>l[i]).join("|"); if(reg.has(k)) duplicadas++; reg.set(k, l.join("\t")); }
+        else reg.set(seq++, l.join("\t"));
+      }
+      barra.style.width = Math.round(frac*50)+"%";
+      st.textContent = `Lendo… ${Math.round(frac*100)}% · ${ffI(lidas)} linhas lidas · ${ffI(reg.size)} aproveitadas`;
+    });
+    if(!idx || !reg.size) throw new Error("Nenhuma linha aproveitável no arquivo.");
+    carga = await api(`/folha-fichas/carga/iniciar`, {method:"POST", body:JSON.stringify({projeto_id:PROJETO.id, lado, nome_arquivo:file.name, linhas_total:reg.size})});
+    let lote = [], enviadas = 0;
+    const descarregar = async ()=>{ if(!lote.length) return; const t=lote.join("\n")+"\n"; const n=lote.length; lote=[]; await ffEnviarLote(carga.id, t); enviadas+=n;
+      barra.style.width = (50+Math.round(enviadas/reg.size*50))+"%"; st.textContent = `Enviando… ${ffI(enviadas)} de ${ffI(reg.size)} linhas`; };
+    for(const v of reg.values()){ lote.push(v); if(lote.length>=40000) await descarregar(); }
+    await descarregar();
+    const avisos = [];
+    if(malformadas) avisos.push(`${ffI(malformadas)} linha(s) com número de colunas diferente do cabeçalho foram ignoradas.`);
+    if(semChave) avisos.push(`${ffI(semChave)} linha(s) sem os campos-chave (${spec.rot}) foram ignoradas.`);
+    if(duplicadas) avisos.push(`${ffI(duplicadas)} linha(s) repetidas (mesma chave) — valeu a última.`);
+    await api(`/folha-fichas/carga/${carga.id}/concluir`, {method:"POST", body:JSON.stringify({ok:true, avisos})});
+    barra.style.width = "100%";
+    st.textContent = `✔ ${ffI(enviadas)} ${spec.rot} enviados de ${ffI(lidas)} lidos (${Math.round((Date.now()-t0)/1000)}s)` + (avisos.length?` · ⚠ ${avisos.join(" ")}`:"");
+    toast(`${spec.rot[0].toUpperCase()+spec.rot.slice(1)} carregados. Use ↻ Reprocessar na competência para aplicar o cadastro.`);
+    FF.resumo = null; FF.cc = null;
+    await ffCarregarEstado();
+  }catch(e){
+    st.textContent = "✖ " + (e.message||e);
+    if(carga){ try{ await api(`/folha-fichas/carga/${carga.id}/concluir`, {method:"POST", body:JSON.stringify({ok:false, mensagem:String(e.message||e)})}); }catch(_){} }
+    toast("Falha ao carregar o cadastro: " + (e.message||e), true);
+  }
+}
+
 // ---------------------------------------------------------------- ligações
 function wireFolhaFichas(){
   $("ff-depara-file").addEventListener("change", e=>{ const f=e.target.files[0]; if(f) ffEnviarArquivo("depara", f, "ff-depara-status"); e.target.value=""; });
   $("ff-fontes-file").addEventListener("change", e=>{ const f=e.target.files[0]; if(f) ffEnviarArquivo("fontes", f, "ff-fontes-status"); e.target.value=""; });
   $("ff-consist-file").addEventListener("change", e=>{ const f=e.target.files[0]; if(f) ffCarregarFicha("consist", f); e.target.value=""; });
   $("ff-ergon-file").addEventListener("change", e=>{ const f=e.target.files[0]; if(f) ffCarregarFicha("ergon", f); e.target.value=""; });
+  FF_CAD_LADOS.forEach(l=>$(`ff-${l}-file`).addEventListener("change", e=>{ const f=e.target.files[0]; if(f) ffCarregarCadastro(l, f); e.target.value=""; }));
   $("ff-processar").addEventListener("click", ()=>ffProcessar());
   $("ff-mesano").addEventListener("change", e=>{ FF.mesano=e.target.value; FF.resumo=null; FF.cc=null; FF.pagina=1; FF.chave=""; ffCarregarEstado(); });
   $("ff-refresh").addEventListener("click", ()=>{ FF.resumo=null; ffCarregarEstado(); });
@@ -14668,12 +14882,15 @@ function wireFolhaFichas(){
   // visão geral
   $("ff-p-geral").addEventListener("click", e=>{
     const s=e.target.closest("[data-ffsit]"), c=e.target.closest("[data-ffcausa]"), m=e.target.closest("[data-ffemp]");
-    if(s){ const sit=s.dataset.ffsit; if(sit==="NÃO DIVERGENTE") return; FF.aba="servidores"; FF.pagina=1; FF.chave=""; ffRenderAba().then(()=>{ $("ff-s-situacao").value=sit; ffCarregarServidores(); }); }
+    const sc=e.target.closest("[data-ffsitcad]"), at=e.target.closest("[data-ffatr]");
+    if(sc){ FF.aba="servidores"; FF.pagina=1; FF.chave=""; ffRenderAba().then(()=>{ $("ff-s-sitcad").value=sc.dataset.ffsitcad; $("ff-s-so-div").checked=false; ffCarregarServidores(); }); }
+    else if(at){ FF.aba="servidores"; FF.pagina=1; FF.chave=""; ffRenderAba().then(()=>{ $("ff-s-atributo").value=at.dataset.ffatr; $("ff-s-so-div").checked=true; ffCarregarServidores(); }); }
+    else if(s){ const sit=s.dataset.ffsit; if(sit==="NÃO DIVERGENTE") return; FF.aba="servidores"; FF.pagina=1; FF.chave=""; ffRenderAba().then(()=>{ $("ff-s-situacao").value=sit; ffCarregarServidores(); }); }
     else if(c){ FF.aba="padroes"; ffRenderAba().then(()=>{ $("ff-r-causa").value = c.dataset.ffcausa==="SEM_DIAGNOSTICO"?"":c.dataset.ffcausa; ffCarregarPadroes(); }); }
     else if(m){ FF.aba="servidores"; FF.pagina=1; FF.chave=""; ffRenderAba().then(()=>{ $("ff-s-empresa").value=m.dataset.ffemp; ffCarregarServidores(); }); }
   });
   // servidores
-  ["ff-s-empresa","ff-s-presenca","ff-s-situacao","ff-s-ordem","ff-s-so-div"].forEach(id=>$(id).addEventListener("change", ()=>{ FF.pagina=1; ffCarregarServidores(); }));
+  ["ff-s-empresa","ff-s-presenca","ff-s-situacao","ff-s-causa","ff-s-atributo","ff-s-sitcad","ff-s-ordem","ff-s-so-div"].forEach(id=>$(id).addEventListener("change", ()=>{ FF.pagina=1; ffCarregarServidores(); }));
   let tq=null; $("ff-s-q").addEventListener("input", ()=>{ clearTimeout(tq); tq=setTimeout(()=>{ FF.pagina=1; ffCarregarServidores(); }, 350); });
   $("ff-s-ant").addEventListener("click", ()=>{ FF.pagina=Math.max(1,FF.pagina-1); ffCarregarServidores(); });
   $("ff-s-prox").addEventListener("click", ()=>{ FF.pagina++; ffCarregarServidores(); });

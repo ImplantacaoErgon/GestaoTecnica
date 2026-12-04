@@ -372,3 +372,76 @@ def inserir_lote(projeto_id, mesano, lado, corpo_bytes, comprimido=False):
     prefixo = f"BEGIN;\nCOPY {tabela} (projeto_id, mesano, {', '.join(colunas)}) FROM STDIN WITH (FORMAT text);\n"
     db.execute_stream(prefixo, saida, "\\.\nCOMMIT;\n", timeout=300)
     return len(saida)
+
+
+# ================================================== cadastro do Ergon (181ª rodada)
+# Funcionários / Vínculos / Eventos de cargo / Vantagens: retrato do cadastro no
+# Ergon, por PROJETO (sem competência). O navegador lê o CSV, descarta as
+# colunas inúteis (os exports têm 100-200 colunas, quase todas vazias) e manda
+# só estas, em TSV (datas ISO, '.' decimal, vazio = nulo).
+_CADASTRO = {
+    "funcionarios": ("ff_cad_funcionarios", [
+        ("numfunc", "int"), ("nome", "txt"), ("cpf", "txt")]),
+    "vinculos": ("ff_cad_vinculos", [
+        ("numfunc", "int"), ("numvinc", "int"), ("matricula", "txt"), ("emp_codigo", "int"), ("regimejur", "txt"),
+        ("tipovinc", "txt"), ("categoria", "txt"), ("dtnom", "date"), ("dtexerc", "date"), ("dtaposent", "date"),
+        ("dtvac", "date"), ("tipoapos", "txt"), ("numvincant", "int"), ("numvincpos", "int"), ("orgao94", "txt")]),
+    "eventos": ("ff_cad_eventos", [
+        ("numev", "int"), ("numfunc", "int"), ("numvinc", "int"), ("tipoevento", "txt"), ("formaprov", "txt"),
+        ("dtini", "date"), ("dtfim", "date"), ("cargo", "txt"), ("setor", "txt"), ("referencia", "txt"),
+        ("jornada", "txt"), ("emp_codigo", "int")]),
+    "tipos_evento": ("ff_cad_tipos_evento", [
+        ("tipoevento", "txt"), ("nome", "txt"), ("natureza", "txt"), ("natureza_principal", "txt")]),
+    "pensionistas": ("ff_cad_pensionistas", [
+        ("numfunc", "int"), ("numvinc", "int"), ("numpens", "int"), ("nome", "txt"), ("cpf", "txt"),
+        ("emp_codigo", "int"), ("matricula", "txt")]),
+    "vantagens": ("ff_cad_vantagens", [
+        ("numfunc", "int"), ("numvinc", "int"), ("vantagem", "txt"), ("dtini", "date"), ("dtfim", "date"),
+        ("valor", "dec"), ("info", "txt"), ("valor2", "dec"), ("valor3", "dec"), ("obs_migracao", "bool"), ("obs", "txt")]),
+}
+LADOS_CADASTRO = tuple(_CADASTRO)
+_RE_DATA = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def colunas_cadastro(lado):
+    return [c for c, _ in _CADASTRO[lado][1]]
+
+
+def apagar_cadastro(projeto_id, lado):
+    tabela = _CADASTRO[lado][0]
+    db.execute(f"DELETE FROM {tabela} WHERE projeto_id = {db.q(projeto_id)}", timeout=300)
+
+
+def inserir_lote_cadastro(projeto_id, lado, corpo_bytes, comprimido=False):
+    """Igual a inserir_lote, mas pro cadastro (sem competência)."""
+    if lado not in _CADASTRO:
+        raise FolhaFichasImportError("Arquivo de cadastro inválido (funcionarios, vinculos, eventos, vantagens, pensionistas ou tipos_evento).")
+    tabela, spec = _CADASTRO[lado]
+    if comprimido:
+        try:
+            corpo_bytes = gzip.decompress(corpo_bytes)
+        except Exception as e:
+            raise FolhaFichasImportError(f"Lote compactado inválido: {e}")
+    texto = corpo_bytes.decode("utf-8", errors="replace")
+    n = len(spec)
+    saida = []
+    for numero, ln in enumerate(texto.split("\n"), start=1):
+        ln = ln.rstrip("\r")
+        if not ln:
+            continue
+        campos = ln.split("\t")
+        if len(campos) != n:
+            raise FolhaFichasImportError(f"Lote com {len(campos)} colunas na linha {numero} (esperado {n}).")
+        for (nome, tipo), v in zip(spec, campos):
+            if v == "":
+                continue
+            ok = (tipo == "txt" or (tipo == "int" and _RE_INT.match(v)) or (tipo == "dec" and _RE_DEC.match(v))
+                  or (tipo == "date" and _RE_DATA.match(v)) or (tipo == "bool" and v in ("t", "f")))
+            if not ok:
+                raise FolhaFichasImportError(f"Valor '{v[:30]}' inválido na coluna {nome} (linha {numero} do lote).")
+        saida.append("\t".join([projeto_id] + [_esc(v) for v in campos]) + "\n")
+    if not saida:
+        return 0
+    prefixo = f"BEGIN;\nCOPY {tabela} (projeto_id, {', '.join(c for c, _ in spec)}) FROM STDIN WITH (FORMAT text);\n"
+    db.execute_stream(prefixo, saida, "\\.\nCOMMIT;\n", timeout=300)
+    return len(saida)
