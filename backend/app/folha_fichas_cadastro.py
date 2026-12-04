@@ -86,11 +86,11 @@ def _vigente(dtini, dtfim, ini, fim):
     return (not dtini or dtini <= fim) and (not dtfim or dtfim >= ini)
 
 
-def novo_ctx(mesano, vinculos, eventos, vantagens, modo_atributo=None, tipos=None):
+def novo_ctx(mesano, vinculos, eventos, vantagens, modo_atributo=None, tipos=None, cargos=None):
     ini, fim = limites_mes(mesano)
     return {"ini": ini, "fim": fim, "mes_rot": f"{mesano[5:7]}/{mesano[0:4]}",
             "vinculos": bool(vinculos), "eventos": bool(eventos), "vantagens": bool(vantagens),
-            "modo_atributo": modo_atributo or {}, "tipos": tipos or {}}
+            "modo_atributo": modo_atributo or {}, "tipos": tipos or {}, "cargos": cargos or {}}
 
 
 def montar_cad(vinc, eventos_pessoa, eventos_vincant, vantagens_pessoa, ctx, pensionista=False):
@@ -101,11 +101,19 @@ def montar_cad(vinc, eventos_pessoa, eventos_vincant, vantagens_pessoa, ctx, pen
     vantagens_pessoa: vantagens do (numfunc, numvinc)."""
     ini, fim = ctx["ini"], ctx["fim"]
     evs, futuros, passados = [], [], []
+    # A procedure (GET_CARGO_PROV/GET_FUNCAO_DESIG) avalia os eventos NO 1º DIA da competência: evento que começa
+    # no meio do mês (ex.: admissão em 06/11) não conta — confirmado contra a TPCR_CONVERGENCIA_FOLHA (182ª rodada).
+    cargos = ctx.get("cargos") or {}
     for e in list(eventos_pessoa or ()) + [x for x in (eventos_vincant or ()) if eh_designacao(x, ctx.get("tipos"))]:
-        if _vigente(e.get("dtini"), e.get("dtfim"), ini, fim):
+        if cargos:
+            # GET_CARGO_PROV / GET_FUNCAO_DESIG juntam o evento com CARGOS: provimento só com CARGO_FUNCAO='C', função só com 'F'
+            tipo_cargo = cargos.get(str(e.get("cargo") or "").strip())
+            if tipo_cargo != ("F" if eh_designacao(e, ctx.get("tipos")) else "C"):
+                continue
+        if _vigente(e.get("dtini"), e.get("dtfim"), ini, ini):
             evs.append({**e, "natureza": "D" if eh_designacao(e, ctx.get("tipos")) else "P",
                         "natureza_rot": natureza_rotulo(e, ctx.get("tipos"))})
-        elif e.get("dtini") and e["dtini"] > fim:
+        elif e.get("dtini") and e["dtini"] > ini:
             futuros.append(e)
         else:
             passados.append(e)
@@ -128,8 +136,8 @@ def montar_cad(vinc, eventos_pessoa, eventos_vincant, vantagens_pessoa, ctx, pen
     sit, sit_cod, detalhe = None, None, None
     if vinc and ctx["vinculos"]:
         dtvac, dtapo = vinc.get("dtvac"), vinc.get("dtaposent")
-        if dtvac and dtvac < ini and not dtapo and not pensionista:
-            sit_cod, sit, detalhe = "DESLIGADO", "Vínculo desligado", f"Vínculo desligado (vacância em {_d(dtvac)})"
+        if dtvac and dtvac < ini and not pensionista:     # a procedure marca "Vínculo Desligado" mesmo para aposentado com vacância
+            sit_cod, sit, detalhe = "DESLIGADO", "Vínculo desligado", f"Vínculo desligado (vacância em {_d(dtvac)})" + (f", aposentado desde {_d(dtapo)}" if dtapo else "")
         elif dtapo and dtapo <= fim:
             sit_cod, sit, detalhe = "APOSENTADO", "Aposentado", f"Aposentado desde {_d(dtapo)}"
         elif ctx["eventos"] and not cargo and not funcao and not pensionista and not dtvac:
@@ -137,7 +145,7 @@ def montar_cad(vinc, eventos_pessoa, eventos_vincant, vantagens_pessoa, ctx, pen
             detalhe = f"Sem evento de cargo/designação vigente em {ctx['mes_rot']}"
             if futuros:
                 f0 = futuros[0]
-                detalhe += f" — o evento {f0.get('tipoevento') or ''} (cargo {f0.get('cargo') or '—'}) só começa em {_d(f0['dtini'])}, depois da competência"
+                detalhe += f" — o evento {f0.get('tipoevento') or ''} (cargo {f0.get('cargo') or '—'}) só começa em {_d(f0['dtini'])}, depois do 1º dia da competência (a procedure avalia os eventos no dia 1)"
                 sit = "Evento de cargo só começa depois"
             elif passados:
                 p0 = passados[-1]
@@ -212,6 +220,12 @@ def diagnosticar_cadastro(g, verbas, idx, cad, ctx, presenca, tem_numfunc):
     sit = g["situacao"]
     rs = set(g["_rs"])
     vantagem, tem_atr, d_attr = atributos_do_grupo(g, idx, cad, ctx)
+    if vantagem and tem_atr == "Sim":
+        dup = [v for v in cad["vantagens"] if v["vantagem"] == vantagem and v["vigente"]]
+        if len(dup) > 1:
+            dicas.append(("ATRIBUTO_DUPLICADO",
+                "O servidor tem %d lançamentos vigentes do atributo %s. A rotina de comparação responde 'Não' para atributo duplicado "
+                "(a consulta devolve mais de uma linha) e o cálculo da folha pode pagar em dobro ou ignorar — ajuste o cadastro." % (len(dup), vantagem)))
     nao_calculada = sit in ("RUBRICA SIGEP NÃO CALCULADA", "RUBRICA SIGEP NÃO PROGRAMADA")
     vc, ve = g["valor_consist"], g["valor_ergon"]
 

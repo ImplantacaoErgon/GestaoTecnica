@@ -392,6 +392,7 @@ _CADASTRO = {
         ("jornada", "txt"), ("emp_codigo", "int")]),
     "tipos_evento": ("ff_cad_tipos_evento", [
         ("tipoevento", "txt"), ("nome", "txt"), ("natureza", "txt"), ("natureza_principal", "txt"), ("prioridade_exerc", "int")]),
+    "cargos": ("ff_cad_cargos", [("cargo", "txt"), ("nome", "txt"), ("categoria", "txt"), ("subcategoria", "txt"), ("cargo_funcao", "txt")]),
     "setores": ("ff_cad_setores", [
         ("setor", "txt"), ("emp_codigo", "int"), ("tiposetor", "txt"), ("paisetor", "txt"), ("dataini", "date"), ("datafim", "date"),
         ("nomesetor", "txt")]),
@@ -418,7 +419,7 @@ def apagar_cadastro(projeto_id, lado):
 def inserir_lote_cadastro(projeto_id, lado, corpo_bytes, comprimido=False):
     """Igual a inserir_lote, mas pro cadastro (sem competência)."""
     if lado not in _CADASTRO:
-        raise FolhaFichasImportError("Arquivo de cadastro inválido (funcionarios, vinculos, eventos, vantagens, pensionistas, tipos_evento ou setores).")
+        raise FolhaFichasImportError("Arquivo de cadastro inválido (funcionarios, vinculos, eventos, vantagens, pensionistas, tipos_evento, setores ou cargos).")
     tabela, spec = _CADASTRO[lado]
     if comprimido:
         try:

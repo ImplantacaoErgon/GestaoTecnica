@@ -271,6 +271,10 @@ def comparar_pessoa(consist, ergon, idx, formulas, presenca, tem_numfunc=True, c
                 sit = S_NAO_PROG
         else:
             sit = S_AUSENTE_CONSIST if vc == 0 else S_ERGON_MAIOR
+        # 183ª: rubrica sem fórmula programada (FORMULAS do Ergon) = NÃO PROGRAMADA em qualquer linha divergente (como a procedure)
+        if (formulas and rs and not motivo_regra and sit in (S_NAO_CALC, S_CONSIST_MAIOR, S_ERGON_MAIOR, S_AUSENTE_CONSIST)
+                and not any(r in formulas for r in rs)):
+            sit = S_NAO_PROG
         if motivo_regra:
             pass
         elif presenca == "so_ergon":
@@ -303,7 +307,7 @@ def comparar_pessoa(consist, ergon, idx, formulas, presenca, tem_numfunc=True, c
 # O cadastro (evento/atributo) vem antes das causas genéricas: "sem atributo" explica
 # melhor uma rubrica "não calculada" do que o próprio "não calculada".
 _PRIORIDADE = ["DE_PARA_TROCADO", "REGRA_OUTRA_RUBRICA", "VINCULO_DESLIGADO", "SEM_EVENTO_CARGO", "CASCATA", "SEM_PROVIMENTO", "SEM_DESIGNACAO",
-               "SEM_ATRIBUTO", "ATRIBUTO_FORA_VIGENCIA", "ATRIBUTO_OUTRA_VARIANTE", "ATRIBUTO_PARAMETRO", "ATRIBUTO_SO_ERGON",
+               "ATRIBUTO_DUPLICADO", "SEM_ATRIBUTO", "ATRIBUTO_FORA_VIGENCIA", "ATRIBUTO_OUTRA_VARIANTE", "ATRIBUTO_PARAMETRO", "ATRIBUTO_SO_ERGON",
                "REFERENCIA", "PROPORCAO", "ARREDONDAMENTO", "COMPENSACAO", "ATRIBUTO_SEM_CALCULO", "NAO_PROGRAMADA",
                "NAO_CALCULADA", "SEM_FICHA_COM_CADASTRO", "AUSENTE_CONSIST", "ATRIBUTO_OK", "RAIZ"]
 
@@ -490,9 +494,10 @@ def _cadastro_carregado(projeto_id):
             f"(SELECT count(*) FROM ff_cad_vantagens WHERE projeto_id = {pid}) AS vantagens, "
             f"(SELECT count(*) FROM ff_cad_pensionistas WHERE projeto_id = {pid}) AS pensionistas, "
             f"(SELECT count(*) FROM ff_cad_tipos_evento WHERE projeto_id = {pid}) AS tipos_evento, "
-            + (f"(SELECT count(*) FROM ff_cad_setores WHERE projeto_id = {pid}) AS setores" if _tabela_existe("ff_cad_setores") else "0 AS setores"))
+            + (f"(SELECT count(*) FROM ff_cad_setores WHERE projeto_id = {pid}) AS setores, " if _tabela_existe("ff_cad_setores") else "0 AS setores, ")
+            + (f"(SELECT count(*) FROM ff_cad_cargos WHERE projeto_id = {pid}) AS cargos" if _tabela_existe("ff_cad_cargos") else "0 AS cargos"))
     except db.DbError:
-        return {"funcionarios": 0, "vinculos": 0, "eventos": 0, "vantagens": 0, "pensionistas": 0, "tipos_evento": 0, "setores": 0}
+        return {"funcionarios": 0, "vinculos": 0, "eventos": 0, "vantagens": 0, "pensionistas": 0, "tipos_evento": 0, "setores": 0, "cargos": 0}
 
 
 def _tabela_existe(nome):
@@ -574,6 +579,14 @@ def _setores(projeto_id):
         f"FROM ff_cad_setores WHERE projeto_id = {db.q(projeto_id)}"))
 
 
+def _cargos(projeto_id):
+    """CARGO -> CARGO_FUNCAO ('C' cargo, 'F' função), da planilha de cargos (opcional; vazio sem a migração 052)."""
+    if not _tabela_existe("ff_cad_cargos"):
+        return {}
+    return {r["cargo"].strip(): (r["cargo_funcao"] or "C").strip().upper() for r in db.fetch_all(
+        f"SELECT cargo, cargo_funcao FROM ff_cad_cargos WHERE projeto_id = {db.q(projeto_id)}")}
+
+
 def _agrupar(rows, chave="numfunc"):
     d = {}
     for r in rows:
@@ -617,7 +630,8 @@ def processar(projeto_id, mesano, ao_progredir=None):
         ini_m, fim_m = cadastro.limites_mes(mesano)
         modos = _modo_atributos(projeto_id, mesano, ini_m, fim_m) if cargas_cad["vantagens"] else {}
         ctx = cadastro.novo_ctx(mesano, cargas_cad["vinculos"], cargas_cad["eventos"], cargas_cad["vantagens"], modos,
-                                tipos=_tipos_evento(projeto_id) if cargas_cad["tipos_evento"] else None)
+                                tipos=_tipos_evento(projeto_id) if cargas_cad["tipos_evento"] else None,
+                                cargos=_cargos(projeto_id) if cargas_cad["cargos"] else None)
     usa_regras = bool(usa_cad and cargas_cad["vinculos"])      # as regras da procedure precisam do vínculo (categoria, tipo, empresa)
     prio_ev = _prioridades_evento(projeto_id) if usa_regras else {}
     setores = _setores(projeto_id) if usa_regras else regras_proc.IndiceSetores()
@@ -734,7 +748,7 @@ def processar(projeto_id, mesano, ao_progredir=None):
                            "tem_evento": None, "situacao_cadastral": None, "sit_cod": None}
             reg = None
             if usa_regras and p["numfunc"] is not None and (cad or {}).get("vinculo"):
-                reg = regras_proc.contexto_regras(cad["vinculo"], ev_p, ev_a, mesano, tipos_nat, prio_ev, setores)
+                reg = regras_proc.contexto_regras(cad["vinculo"], ev_p, ev_a, mesano, tipos_nat, prio_ev, setores, ctx.get("cargos"))
                 cad["regras"] = reg
             gs = comparar_pessoa(p["consist"], p["ergon"], idx, formulas, pres, tem_numfunc=p["numfunc"] is not None, cad=cad, ctx=ctx, regras=reg)
             qtd = sum(1 for g in gs if not g["ignorado"])
@@ -817,13 +831,13 @@ def estado_cargas(projeto_id):
     try:
         for r in db.fetch_all(
                 "SELECT DISTINCT ON (lado) lado, nome_arquivo, concluido_em FROM ff_cargas "
-                f"WHERE projeto_id = {pid} AND status = 'concluido' AND lado IN ('funcionarios', 'vinculos', 'eventos', 'vantagens', 'pensionistas', 'tipos_evento', 'setores') "
+                f"WHERE projeto_id = {pid} AND status = 'concluido' AND lado IN ('funcionarios', 'vinculos', 'eventos', 'vantagens', 'pensionistas', 'tipos_evento', 'setores', 'cargos') "
                 "ORDER BY lado, concluido_em DESC"):
             ultimas[r["lado"]] = r
     except db.DbError:
         pass
     cadastro_estado = {k: {"linhas": int(cad[k]), "arquivo": (ultimas.get(k) or {}).get("nome_arquivo"),
-                           "em": (ultimas.get(k) or {}).get("concluido_em")} for k in ("funcionarios", "vinculos", "eventos", "vantagens", "pensionistas", "tipos_evento", "setores")}
+                           "em": (ultimas.get(k) or {}).get("concluido_em")} for k in ("funcionarios", "vinculos", "eventos", "vantagens", "pensionistas", "tipos_evento", "setores", "cargos")}
     return {"depara": dep, "fontes": fon, "cargas": cargas, "cadastro": cadastro_estado}
 
 
@@ -1119,11 +1133,11 @@ def _cadastro_servidor(projeto_id, mesano, p):
         ant = vinc.get("numvincant")
         regras = regras_proc.contexto_regras(vinc, [e for e in eventos if e["numvinc"] == nv],
                                              [e for e in eventos if ant is not None and e["numvinc"] == ant], mesano,
-                                             tipos, _prioridades_evento(projeto_id), _setores(projeto_id))
+                                             tipos, _prioridades_evento(projeto_id), _setores(projeto_id), _cargos(projeto_id) or None)
         regras["texto"] = regras_proc.rotulo_contexto(regras)
     eventos = eventos[:40]
     for e in eventos:
-        e["vigente"] = cadastro._vigente(e["dtini"], e["dtfim"], ini, fim)
+        e["vigente"] = cadastro._vigente(e["dtini"], e["dtfim"], ini, ini)
         e["natureza"] = cadastro.natureza_rotulo(e, tipos)
     for v in vants:
         v["vigente"] = cadastro._vigente(v["dtini"], v["dtfim"], ini, fim)

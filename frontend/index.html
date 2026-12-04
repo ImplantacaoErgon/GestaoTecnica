@@ -2040,6 +2040,13 @@
           <div class="ff-prog"><div id="ff-setores-prog"></div></div>
           <div class="muted">Descobre o ÓRGÃO/secretaria do servidor — algumas rubricas deixam de ser comparadas por órgão (14, 18, 29).</div>
         </div>
+        <div class="ff-slot" id="ff-slot-cargos">
+          <div class="ff-slot-t">12 · Cargos — CARGOS_ (opcional)</div>
+          <div class="muted" id="ff-cargos-status">Nenhum arquivo carregado.</div>
+          <label class="btn secondary small">📂 Escolher CSV de cargos_<input type="file" id="ff-cargos-file" accept=".csv,.txt" hidden></label>
+          <div class="ff-prog"><div id="ff-cargos-prog"></div></div>
+          <div class="muted">Distingue cargo (C) de função (F): a procedure só considera provimento em cargo e designação em função.</div>
+        </div>
       </div>
       <div class="muted" id="ff-cad-aviso" style="margin-bottom:8px;"></div>
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
@@ -14285,13 +14292,13 @@ const FF_CAUSA = {
   // 181ª rodada — diagnóstico pelo cadastro do Ergon
   SEM_ATRIBUTO: "Servidor sem o atributo (vantagem)", ATRIBUTO_FORA_VIGENCIA: "Atributo fora da vigência",
   ATRIBUTO_OUTRA_VARIANTE: "Atributo em outra variante", ATRIBUTO_PARAMETRO: "Parâmetro do atributo diferente do Consist",
-  ATRIBUTO_SO_ERGON: "Atributo só existe no Ergon", ATRIBUTO_SEM_CALCULO: "Atributo vigente, mas rubrica não calculada",
+  ATRIBUTO_DUPLICADO: "Atributo duplicado no cadastro", ATRIBUTO_SO_ERGON: "Atributo só existe no Ergon", ATRIBUTO_SEM_CALCULO: "Atributo vigente, mas rubrica não calculada",
   ATRIBUTO_OK: "Atributo conferido (causa na fórmula)", SEM_EVENTO_CARGO: "Sem evento de cargo vigente",
   SEM_PROVIMENTO: "Sem provimento (cargo)", SEM_DESIGNACAO: "Sem designação (função)", VINCULO_DESLIGADO: "Vínculo desligado",
   APOSENTADO_SEM_FICHA: "Aposentado sem ficha no Ergon", NAO_MIGRADO: "Vínculo/pensionista não migrado",
   SEM_FICHA_COM_CADASTRO: "Cadastrado, mas sem ficha calculada", PENSIONISTA_SEM_FICHA: "Pensionista sem ficha calculada",
 };
-const FF_CAD_LADOS = ["funcionarios","vinculos","eventos","vantagens","pensionistas","tipos_evento","setores"];
+const FF_CAD_LADOS = ["funcionarios","vinculos","eventos","vantagens","pensionistas","tipos_evento","setores","cargos"];
 const ffDt = iso => iso ? String(iso).slice(0,10).split("-").reverse().join("/") : "—";
 const ffCpf = c => { const d=String(c||"").replace(/\D/g,""); return d.length===11 ? `•••.${d.slice(3,6)}.${d.slice(6,9)}-••` : (c?"••••":"—"); };
 const FF_DIVERGENCIAS = ["RUBRICA SIGEP NÃO CALCULADA","RUBRICA SIGEP NÃO PROGRAMADA","RUBRICA CONSIST A MAIOR","RUBRICA SIGEP A MAIOR","RUBRICA CONSIST AUSENTE FF"];
@@ -14832,7 +14839,7 @@ function ffCadastroCc(d){
 // Carga dos arquivos do cadastro (sem competência). O navegador lê o CSV, escolhe só as colunas úteis e manda em TSV.
 const ffInt = s => { s=String(s||"").trim(); return /^-?\d+$/.test(s) ? s : ""; };
 const ffData = s => { // dd/mm/yy | dd/mm/yyyy -> aaaa-mm-dd (ano de 2 dígitos: <60 = 20xx)
-  const m = String(s||"").trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})/); if(!m) return "";
+  const m = String(s||"").trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})(?!\d)/); if(!m) return "";
   let a = Number(m[3]); if(m[3].length===2) a += a<60 ? 2000 : 1900;
   return `${String(a).padStart(4,"0")}-${m[2].padStart(2,"0")}-${m[1].padStart(2,"0")}`;
 };
@@ -14854,6 +14861,8 @@ const FF_CAD = {
     linha:(g)=>[ffSan(g("TIPOEVENTO")),ffSan(g("NOME")),ffSan(g("NATUREZA")),ffSan(g("NATUREZA_PRINCIPAL")),ffInt(g("PRIORIDADE_EXERC"))]},
   setores: {rot:"setores", obrig:["SETOR","EMP_CODIGO","TIPOSETOR"], pk:null, exige:[0],
     linha:(g)=>[ffSan(g("SETOR")),ffInt(g("EMP_CODIGO")),ffSan(g("TIPOSETOR")),ffSan(g("PAISETOR")),ffData(g("DATAINI")),ffData(g("DATAFIM")),ffSan(g("NOMESETOR"))]},
+  cargos: {rot:"cargos", obrig:["CARGO","CARGO_FUNCAO"], pk:[0],
+    linha:(g)=>[ffSan(g("CARGO")),ffSan(g("NOME")),ffSan(g("CATEGORIA")),ffSan(g("SUBCATEGORIA")),ffSan(g("CARGO_FUNCAO"))]},
   pensionistas: {rot:"pensionistas", obrig:["NUMFUNC","NUMVINC","NUMERO","FLEX_CAMPO_14"], pk:[0,1,2],
     linha:(g)=>[ffInt(g("NUMFUNC")),ffInt(g("NUMVINC")),ffInt(g("NUMERO")),ffSan(g("NOME")),ffSan(g("CPF")),ffInt(g("EMP_CODIGO")),ffSan(g("FLEX_CAMPO_14"))]},
 };

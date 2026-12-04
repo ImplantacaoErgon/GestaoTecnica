@@ -13,6 +13,7 @@ do Sistema de Implantação carrega:
   pensionistas.csv              <- ERGON.PENSIONISTAS
   tipo_evento_.csv              <- ERGON.TIPO_EVENTO_
   hsetor_.csv                   <- HADES.HSETOR_   (setores: órgão/secretaria do servidor, regras da procedure)
+  cargos_.csv                   <- ERGON.CARGOS_   (cargo x função: a procedure só usa provimento em cargo e designação em função)
 
 Só faz SELECT — nunca grava nada no banco. Usuário e senha são pedidos aqui no terminal
 (a senha não aparece na tela e não é gravada em lugar nenhum).
@@ -87,6 +88,7 @@ CADASTRO = {
     "tipo_evento_.csv": ("ERGON.TIPO_EVENTO_", ["TIPOEVENTO", "NOME", "NATUREZA", "NATUREZA_PRINCIPAL", "PRIORIDADE_EXERC"], None),
     # 182ª rodada: setores — a procedure acha o ÓRGÃO/secretaria do servidor subindo a árvore (C_ERGON.TPCR_GET_SECRETARIA)
     "hsetor_.csv": ("HADES.HSETOR_", ["SETOR", "EMP_CODIGO", "TIPOSETOR", "PAISETOR", "DATAINI", "DATAFIM", "NOMESETOR"], None),
+    "cargos_.csv": ("ERGON.CARGOS_", ["CARGO", "NOME", "CATEGORIA", "SUBCATEGORIA", "CARGO_FUNCAO"], None),
 }
 
 

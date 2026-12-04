@@ -109,7 +109,7 @@ def _setor_func(eventos, emp, dia, dtvac, tipos, prio):
     return setor
 
 
-def contexto_regras(vinc, ev_pessoa, ev_vincant, mesano, tipos=None, prio=None, setores=None):
+def contexto_regras(vinc, ev_pessoa, ev_vincant, mesano, tipos=None, prio=None, setores=None, cargos=None):
     """Variáveis da procedure para UM servidor (vinc = linha de ff_cad_vinculos; None se não achou).
 
     tipoevento: wTipoEvento — só tem valor se existe designação vigente; é o TIPOEVENTO da ÚNICA designação
@@ -122,7 +122,9 @@ def contexto_regras(vinc, ev_pessoa, ev_vincant, mesano, tipos=None, prio=None, 
     categoria, tipovinc = _u(vinc.get("categoria")), _u(vinc.get("tipovinc"))
     ant = vinc.get("numvincant")
     # wFuncao (GET_FUNCAO_DESIG): designação vigente no 1º dia, no vínculo da própria ficha
-    tem_funcao = any(_natureza(e, tipos) == "DESIGNACAO" and _vig_dia(e.get("dtini"), e.get("dtfim"), dia) for e in (ev_pessoa or ()))
+    cargos = cargos or {}
+    tem_funcao = any(_natureza(e, tipos) == "DESIGNACAO" and _vig_dia(e.get("dtini"), e.get("dtfim"), dia)
+                     and (not cargos or cargos.get(str(e.get("cargo") or "").strip()) == "F") for e in (ev_pessoa or ()))
     tipoevento, fonte_desig = None, ev_vincant if ant is not None else ev_pessoa
     if tem_funcao:
         # releitura da procedure: sem filtro de DTINI; exatamente 1 linha, senão a função é descartada
