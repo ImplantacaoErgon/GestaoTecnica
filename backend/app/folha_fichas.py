@@ -885,8 +885,17 @@ def resumo(projeto_id, mesano):
         SELECT regexp_replace(replace(causa_texto, 'Não comparada — regra da procedure: ', ''), ' \\(servidor: [^)]*\\)', '') AS motivo,
                count(*) AS grupos, count(DISTINCT pessoa_id) AS pessoas
         FROM ff_grupos WHERE {base} AND causa = 'REGRA_PROCEDURE' GROUP BY 1 ORDER BY count(*) DESC LIMIT 12""")
+    fora = []
+    if _tem_colunas_novas():
+        rot = dict(FORA_FOLHA_MOTIVOS)
+        ordem = {k: i for i, (k, _) in enumerate(FORA_FOLHA_MOTIVOS)}
+        for r in db.fetch_all(
+                f"SELECT {_sql_motivo_fora('p')} AS codigo, count(*) AS pessoas, COALESCE(sum(prov_consist - desc_consist), 0) AS liquido "
+                f"FROM ff_pessoas p WHERE {base} AND presenca = 'so_consist' GROUP BY 1"):
+            fora.append({**r, "rotulo": rot.get(r["codigo"], r["codigo"])})
+        fora.sort(key=lambda x: ordem.get(x["codigo"], 99))
     return {"pessoas": pessoas, "por_situacao": por_situacao, "por_causa": por_causa, "por_empresa": por_empresa, "cadastro": cad,
-            "por_regra": por_regra}
+            "por_regra": por_regra, "fora_folha": fora}
 
 
 def ranking_rubricas(projeto_id, mesano, limite=40, situacao=None, causa=None, escopo="divergencias"):
@@ -926,8 +935,35 @@ def _rotulo_chave(chave, rubricas, verbas, rub):
     return f"Verba {chave[2:]} (sem de-para)"
 
 
+# Servidores FORA DA FOLHA DO ERGON: têm ficha no Consist e nenhuma no Ergon (presenca = 'so_consist').
+FORA_FOLHA_MOTIVOS = [
+    ("nao_migrado", "Sem vínculo no Ergon (matrícula não migrada)"),
+    ("sem_vinculo_cadastro", "Vínculo da ficha fora do cadastro do Ergon"),
+    ("desligado", "Vínculo desligado antes da competência"),
+    ("aposentado", "Aposentado sem ficha calculada"),
+    ("pensionista", "Pensionista sem ficha calculada"),
+    ("sem_evento", "Sem nenhum evento de cargo"),
+    ("evento_futuro", "Evento de cargo só começa depois da competência"),
+    ("evento_encerrado", "Evento de cargo já encerrado"),
+    ("cadastro_ok", "Cadastro completo, mas a folha não calculou"),
+    ("sem_cadastro", "Sem como classificar (carregue Vínculos e Eventos)"),
+]
+
+
+def _sql_motivo_fora(a="p"):
+    return (f"CASE WHEN {a}.numfunc IS NULL THEN 'nao_migrado' "
+            f"WHEN {a}.situacao_cadastral = 'Vínculo fora do cadastro' THEN 'sem_vinculo_cadastro' "
+            f"WHEN {a}.situacao_cadastral = 'Vínculo desligado' THEN 'desligado' "
+            f"WHEN {a}.situacao_cadastral = 'Aposentado' THEN 'aposentado' "
+            f"WHEN {a}.situacao_cadastral = 'Pensionista' OR COALESCE({a}.numpens, 0) > 0 THEN 'pensionista' "
+            f"WHEN {a}.situacao_cadastral = 'Sem nenhum evento de cargo' THEN 'sem_evento' "
+            f"WHEN {a}.situacao_cadastral = 'Evento de cargo só começa depois' THEN 'evento_futuro' "
+            f"WHEN {a}.situacao_cadastral = 'Evento de cargo já encerrado' THEN 'evento_encerrado' "
+            f"WHEN {a}.tem_evento IS NOT NULL THEN 'cadastro_ok' ELSE 'sem_cadastro' END")
+
+
 def listar_pessoas(projeto_id, mesano, q=None, empresa=None, presenca=None, situacao=None, chave=None,
-                   so_divergentes=True, ordem="soma", pagina=1, tamanho=50, causa=None, tem_atributo=None, situacao_cadastral=None):
+                   so_divergentes=True, ordem="soma", pagina=1, tamanho=50, causa=None, tem_atributo=None, situacao_cadastral=None, fora_motivo=None):
     mesano = normalizar_mesano(mesano)
     pid, md = db.q(projeto_id), db.q(mesano)
     novas = _tem_colunas_novas()
@@ -955,6 +991,9 @@ def listar_pessoas(projeto_id, mesano, q=None, empresa=None, presenca=None, situ
         if tem_atributo:
             sub.append(f"g.tem_atributo = {db.q(tem_atributo)}")
         w.append("EXISTS (SELECT 1 FROM ff_grupos g WHERE " + " AND ".join(sub) + ")")
+    if fora_motivo and novas:
+        presenca = "so_consist"
+        w.append(f"{_sql_motivo_fora('p')} = {db.q(fora_motivo)}")
     if empresa:
         w.append(f"p.empresa = {db.q(empresa)}")
     if presenca:
@@ -979,7 +1018,7 @@ def listar_pessoas(projeto_id, mesano, q=None, empresa=None, presenca=None, situ
     total = db.fetch_one(f"SELECT count(*) AS n FROM ff_pessoas p {juncao} WHERE {onde}")["n"]
     pagina = max(1, int(pagina))
     tamanho = min(max(1, int(tamanho)), 200)
-    extra = (", COALESCE(pe.nome, f.nome) AS nome, p.numpens, p.cargo, p.referencia, p.situacao_cadastral, p.tem_evento" if novas else "")
+    extra = (", COALESCE(pe.nome, f.nome) AS nome, p.numpens, p.cargo, p.referencia, p.situacao_cadastral, p.tem_evento, " + _sql_motivo_fora("p") + " AS fora_motivo" if novas else "")
     itens = db.fetch_all(
         "SELECT p.pessoa_id, p.numfunc, p.numvinc, p.matricula, p.empresa, p.cod_lotacao, p.presenca, p.qtd_grupos, "
         f"p.qtd_divergentes, p.prov_consist, p.desc_consist, p.prov_ergon, p.desc_ergon, p.soma_abs_dif, p.pensionistas{extra} "

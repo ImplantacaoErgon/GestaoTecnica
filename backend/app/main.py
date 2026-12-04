@@ -4234,7 +4234,7 @@ def create_app():
                 so_divergentes=(a.get("so_divergentes", "1") != "0"), ordem=a.get("ordem") or "soma",
                 pagina=int(a.get("pagina") or 1), tamanho=int(a.get("tamanho") or 50),
                 causa=a.get("causa") or None, tem_atributo=a.get("tem_atributo") or None,
-                situacao_cadastral=a.get("situacao_cadastral") or None))
+                situacao_cadastral=a.get("situacao_cadastral") or None, fora_motivo=a.get("fora_motivo") or None))
         except (db.DbError, folha_fichas.FolhaFichasError) as e:
             return _ff_resposta_erro(e)
 

@@ -14269,7 +14269,7 @@ boot().catch(e=>{ console.error(e); toast("Falha ao carregar dados iniciais.", t
 // de cálculo) e envia o resto em lotes gzip de ~40 mil linhas.
 const FF = {
   mesano: "", competencias: [], estado: null, resumo: null, aba: "geral",
-  pagina: 1, tamanho: 50, chave: "", pessoaId: "", cc: null, carregando: false,
+  pagina: 1, tamanho: 50, chave: "", fora: "", foraRot: "", pessoaId: "", cc: null, carregando: false,
 };
 const FF_SIT_COR = {
   "NÃO DIVERGENTE": "ok", "RUBRICA SIGEP NÃO CALCULADA": "danger", "RUBRICA SIGEP NÃO PROGRAMADA": "danger",
@@ -14421,6 +14421,7 @@ function ffRenderGeral(){
           <div class="ff-num">${ffI(c.grupos)}</div></div>`).join("") || `<div class="muted">Nenhuma divergência.</div>`; })()}
       </div>
     </div>
+    ${ffCardForaFolha(r)}
     ${ffCardRegras(r)}
     ${ffCardCadastro(r)}
     <div class="card"><h3>Por empresa (legado)</h3><div class="table-wrap"><table class="ff-tab">
@@ -14429,6 +14430,30 @@ function ffRenderGeral(){
         <td class="ff-num">${(Number(e.com_divergencia)/Math.max(Number(e.pessoas),1)*100).toLocaleString("pt-BR",{maximumFractionDigits:1})}%</td><td class="ff-num">${ffN(e.soma_abs_dif)}</td></tr>`).join("")}</tbody></table></div></div>`;
 }
 
+async function ffExportarForaFolha(){
+  const base = {fora_motivo:FF.fora, so_divergentes:"0", ordem:"matricula", tamanho:200, q:$("ff-s-q").value.trim(), empresa:$("ff-s-empresa").value};
+  Object.keys(base).forEach(k=>{ if(base[k]==="") delete base[k]; });
+  const linhas = []; let pagina = 1, total = 0;
+  try{
+    do{ const r = await api(`/folha-fichas/pessoas?${ffQS({...base, pagina})}`); total = r.total; linhas.push(...r.itens); pagina++; if(!r.itens.length) break; }while(linhas.length<total);
+  }catch(e){ toast("Falha ao exportar: "+(e.message||e), true); return; }
+  const c = v=>`"${String(v==null?"":v).replace(/"/g,'""')}"`;
+  const cab = ["Motivo","NUMFUNC","NUMVINC","NUMPENS","Matrícula Consist","Nome","Empresa Consist","Situação cadastral","Cargo","Líquido Consist"];
+  const csv = "\ufeff" + [cab.map(c).join(";")].concat(linhas.map(p=>[FF.foraRot,p.numfunc,p.numvinc,p.numpens||"",p.matricula,p.nome,p.empresa,p.situacao_cadastral||"",p.cargo||"",
+    (Number(p.prov_consist)-Number(p.desc_consist)).toFixed(2).replace(".",",")].map(c).join(";"))).join("\r\n");
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], {type:"text/csv;charset=utf-8"}));
+  a.download = `fora_da_folha_${FF.mesano.slice(0,7)}_${FF.fora}.csv`; document.body.appendChild(a); a.click(); a.remove();
+  toast(`${ffI(linhas.length)} servidores exportados.`);
+}
+function ffCardForaFolha(r){
+  const itens = r.fora_folha || [];
+  if(!itens.length) return "";
+  const total = itens.reduce((a,x)=>a+Number(x.pessoas),0);
+  return `<div class="card"><h3>Fora da folha do Ergon <span class="muted" style="font-weight:400;">· ${ffI(total)} servidores</span></h3>
+    <div class="view-sub" style="margin-top:-6px;">Têm ficha no Consist e nenhuma ficha no Ergon nesta competência. Clique num motivo para ver a relação (NUMFUNC, matrícula, nome) e exportar.</div>
+    ${itens.map(x=>`<div class="ff-barra" style="grid-template-columns:1fr auto auto;cursor:pointer;" data-fffora="${esc(x.codigo)}" data-fforarot="${esc(x.rotulo)}"><div>${esc(x.rotulo)}</div><div class="ff-num">${ffI(x.pessoas)}</div><div class="ff-num muted" title="Líquido do Consist (proventos − descontos)">${ffN(x.liquido)}</div></div>`).join("")}
+  </div>`;
+}
 function ffCardRegras(r){
   const itens = r.por_regra || [];
   if(!itens.length) return "";
@@ -14457,7 +14482,7 @@ function ffCardCadastro(r){
 async function ffCarregarServidores(){
   const q = {q:$("ff-s-q").value.trim(), empresa:$("ff-s-empresa").value, presenca:$("ff-s-presenca").value,
     situacao:$("ff-s-situacao").value, causa:$("ff-s-causa").value, tem_atributo:$("ff-s-atributo").value,
-    situacao_cadastral:$("ff-s-sitcad").value, ordem:$("ff-s-ordem").value, so_divergentes:$("ff-s-so-div").checked?"1":"0",
+    situacao_cadastral:$("ff-s-sitcad").value, fora_motivo:FF.fora, ordem:$("ff-s-ordem").value, so_divergentes:$("ff-s-so-div").checked?"1":"0",
     chave:FF.chave, pagina:FF.pagina, tamanho:FF.tamanho};
   Object.keys(q).forEach(k=>{ if(q[k]===""||q[k]==null) delete q[k]; });
   const meu = FF._seqServ = (FF._seqServ||0) + 1;   // respostas fora de ordem (filtros trocados rápido) são descartadas
@@ -14468,7 +14493,7 @@ async function ffCarregarServidores(){
     <tr class="ff-click" data-ffpessoa="${esc(p.pessoa_id)}">
       <td class="ff-cod">${esc(p.matricula||"—")}</td><td>${esc(p.nome||"—")}${p.numpens?` <span class="muted">(pensionista)</span>`:""}</td>
       <td class="ff-cod">${p.numfunc!=null?p.numfunc+"/"+(p.numvinc??"")+(p.numpens?"/"+p.numpens:""):"—"}</td><td>${esc(p.empresa||"—")}</td>
-      <td class="muted" title="${esc(p.situacao_cadastral||"")}">${esc(p.cargo||"—")}${p.referencia?` · ${esc(p.referencia)}`:""}</td>
+      <td class="muted" title="${esc(p.situacao_cadastral||"")}">${esc(p.cargo||"—")}${p.referencia?` · ${esc(p.referencia)}`:""}${p.presenca==="so_consist"&&p.situacao_cadastral?`<div>${esc(p.situacao_cadastral)}</div>`:""}</td>
       <td>${pres[p.presenca]||p.presenca}</td>
       <td class="ff-num">${ffN(p.prov_consist)} × ${ffN(p.prov_ergon)}</td><td class="ff-num">${ffN(p.desc_consist)} × ${ffN(p.desc_ergon)}</td>
       <td>${ffDif((p.prov_consist-p.desc_consist)-(p.prov_ergon-p.desc_ergon))}</td>
@@ -14477,7 +14502,8 @@ async function ffCarregarServidores(){
   const ate = Math.min(r.pagina*r.tamanho, r.total);
   $("ff-s-pag").textContent = r.total ? `${ffI((r.pagina-1)*r.tamanho+1)}–${ffI(ate)} de ${ffI(r.total)}` : "0 resultados";
   $("ff-s-ant").disabled = r.pagina<=1; $("ff-s-prox").disabled = ate>=r.total;
-  $("ff-s-chave-chip").innerHTML = FF.chave ? `<span class="ff-chip" id="ff-s-chave-x" title="Remover filtro">Rubrica ${esc(FF.chave.replace(/^R:/,""))} ✕</span>` : "";
+  $("ff-s-chave-chip").innerHTML = (FF.chave ? `<span class="ff-chip" data-ffchip="chave" title="Remover filtro">Rubrica ${esc(FF.chave.replace(/^R:/,""))} ✕</span>` : "")
+    + (FF.fora ? `<span class="ff-chip" data-ffchip="fora" title="Remover filtro">Fora da folha: ${esc(FF.foraRot)} ✕</span> <button class="btn ghost small" data-ffchip="csv" title="Baixar a relação completa (todas as páginas) em CSV">⬇ CSV</button>` : "");
 }
 
 // ---------------------------------------------------------------- padrões / cobertura
@@ -14903,8 +14929,11 @@ function wireFolhaFichas(){
   // visão geral
   $("ff-p-geral").addEventListener("click", e=>{
     const s=e.target.closest("[data-ffsit]"), c=e.target.closest("[data-ffcausa]"), m=e.target.closest("[data-ffemp]");
-    const sc=e.target.closest("[data-ffsitcad]"), at=e.target.closest("[data-ffatr]");
-    if(sc){ FF.aba="servidores"; FF.pagina=1; FF.chave=""; ffRenderAba().then(()=>{ $("ff-s-sitcad").value=sc.dataset.ffsitcad; $("ff-s-so-div").checked=false; ffCarregarServidores(); }); }
+    const sc=e.target.closest("[data-ffsitcad]"), at=e.target.closest("[data-ffatr]"), fo=e.target.closest("[data-fffora]");
+    if(!fo && (sc||at||s||m)){ FF.fora=""; FF.foraRot=""; }
+    if(fo){ FF.fora=fo.dataset.fffora; FF.foraRot=fo.dataset.fforarot; FF.aba="servidores"; FF.pagina=1; FF.chave="";
+      ffRenderAba().then(()=>{ $("ff-s-presenca").value="so_consist"; $("ff-s-sitcad").value=""; $("ff-s-situacao").value=""; $("ff-s-causa").value=""; $("ff-s-atributo").value=""; $("ff-s-so-div").checked=false; ffCarregarServidores(); }); }
+    else if(sc){ FF.fora=""; FF.foraRot=""; FF.aba="servidores"; FF.pagina=1; FF.chave=""; ffRenderAba().then(()=>{ $("ff-s-sitcad").value=sc.dataset.ffsitcad; $("ff-s-so-div").checked=false; ffCarregarServidores(); }); }
     else if(at){ FF.aba="servidores"; FF.pagina=1; FF.chave=""; ffRenderAba().then(()=>{ $("ff-s-atributo").value=at.dataset.ffatr; $("ff-s-so-div").checked=true; ffCarregarServidores(); }); }
     else if(s){ const sit=s.dataset.ffsit; if(sit==="NÃO DIVERGENTE") return; FF.aba="servidores"; FF.pagina=1; FF.chave=""; ffRenderAba().then(()=>{ $("ff-s-situacao").value=sit; ffCarregarServidores(); }); }
     else if(c){ FF.aba="padroes"; ffRenderAba().then(()=>{ $("ff-r-causa").value = c.dataset.ffcausa==="SEM_DIAGNOSTICO"?"":c.dataset.ffcausa; ffCarregarPadroes(); }); }
@@ -14915,11 +14944,14 @@ function wireFolhaFichas(){
   let tq=null; $("ff-s-q").addEventListener("input", ()=>{ clearTimeout(tq); tq=setTimeout(()=>{ FF.pagina=1; ffCarregarServidores(); }, 350); });
   $("ff-s-ant").addEventListener("click", ()=>{ FF.pagina=Math.max(1,FF.pagina-1); ffCarregarServidores(); });
   $("ff-s-prox").addEventListener("click", ()=>{ FF.pagina++; ffCarregarServidores(); });
-  $("ff-s-chave-chip").addEventListener("click", ()=>{ FF.chave=""; FF.pagina=1; ffCarregarServidores(); });
+  $("ff-s-chave-chip").addEventListener("click", e=>{ const c=e.target.closest("[data-ffchip]"); if(!c) return;
+    if(c.dataset.ffchip==="csv"){ ffExportarForaFolha(); return; }
+    if(c.dataset.ffchip==="fora"){ FF.fora=""; FF.foraRot=""; } else FF.chave="";
+    FF.pagina=1; ffCarregarServidores(); });
   $("ff-s-tbody").addEventListener("click", e=>{ const r=e.target.closest("[data-ffpessoa]"); if(r) ffAbrirContracheque(r.dataset.ffpessoa); });
   // padrões / cobertura -> servidores filtrados
   const irServidores = e=>{ const r=e.target.closest("[data-ffchave]"); if(!r) return;
-    FF.chave=r.dataset.ffchave; FF.pagina=1; FF.aba="servidores"; ffRenderAba().then(()=>{ $("ff-s-situacao").value = [...$("ff-s-situacao").options].some(o=>o.value===r.dataset.ffsit2)?r.dataset.ffsit2:""; $("ff-s-so-div").checked = FF_DIVERGENCIAS.includes(r.dataset.ffsit2); ffCarregarServidores(); }); };
+    FF.fora=""; FF.foraRot=""; FF.chave=r.dataset.ffchave; FF.pagina=1; FF.aba="servidores"; ffRenderAba().then(()=>{ $("ff-s-situacao").value = [...$("ff-s-situacao").options].some(o=>o.value===r.dataset.ffsit2)?r.dataset.ffsit2:""; $("ff-s-so-div").checked = FF_DIVERGENCIAS.includes(r.dataset.ffsit2); ffCarregarServidores(); }); };
   $("ff-r-tbody").addEventListener("click", irServidores); $("ff-c-tbody").addEventListener("click", irServidores);
   $("ff-r-situacao").addEventListener("change", ffCarregarPadroes); $("ff-r-causa").addEventListener("change", ffCarregarPadroes);
   // contracheque
