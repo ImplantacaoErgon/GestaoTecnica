@@ -37,6 +37,7 @@ from collections import defaultdict
 
 from . import db
 from . import folha_fichas_cadastro as cadastro
+from . import folha_fichas_regras as regras_proc
 
 TOLERANCIA = 0.05
 ESCOPO_COD_CALC = (1, 7)
@@ -55,6 +56,7 @@ S_RUBRICA_SEM_DEPARA = "RUBRICA ERGON SEM DE-PARA"
 S_SEM_FICHA_CONSIST = "SEM FICHA NO CONSIST"
 S_SEM_FICHA_ERGON = "SEM FICHA NO ERGON"
 S_NAO_MIGRADO = "VÍNCULO NÃO MIGRADO"
+S_NAO_COMPARADA = "NÃO COMPARADA (REGRA)"
 
 
 # Situações que contam como DIVERGÊNCIA de valor. As demais não-OK ("sem de-para",
@@ -123,6 +125,12 @@ class IndiceDepara:
 
 # ------------------------------------------------------------- núcleo (puro)
 
+def uf_tem_rubrica(uf, ev):
+    """A verba ainda tem alguma rubrica ligada a ela no agrupamento (depois de tirar os pares excluídos)?"""
+    raiz = uf.find(("V", ev))
+    return any(no[0] == "R" and uf.find(no) == raiz for no in list(uf.p))
+
+
 class _UF:
     def __init__(self):
         self.p = {}
@@ -160,7 +168,7 @@ def _proporcao(consist, ergon):
     return None
 
 
-def comparar_pessoa(consist, ergon, idx, formulas, presenca, tem_numfunc=True, cad=None, ctx=None):
+def comparar_pessoa(consist, ergon, idx, formulas, presenca, tem_numfunc=True, cad=None, ctx=None, regras=None):
     """Compara UM servidor.
 
     consist: [{empresa, codigo, tipo, valor, ref}] — por verba (já somado)
@@ -168,10 +176,19 @@ def comparar_pessoa(consist, ergon, idx, formulas, presenca, tem_numfunc=True, c
     formulas: {rubrica: {...}} dos fontes (pode ser vazio)
     presenca: 'ambos' | 'so_consist' | 'so_ergon'
     cad/ctx: cadastro do servidor no Ergon e contexto da competência (folha_fichas_cadastro) — opcionais
+    regras: contexto das regras da procedure (folha_fichas_regras.contexto_regras) — opcional; com ele as
+            rubricas que a procedure não compara (wGrava='N') saem da comparação, com o motivo
     Devolve lista de grupos (dicts) com situação/causa."""
     er = {}
     for e in ergon:
         er[e["rubrica"]] = {**e, "deps": set(e["deps"])}
+
+    rub_excl, par_excl = regras_proc.exclusoes(regras) if regras else ({}, {})
+    # a 00022 é somada na 00021: se a 00021 não é comparada, a 00022 também não
+    for de, para in FUNDIR_RUBRICA.items():
+        if para in rub_excl:
+            rub_excl.setdefault(de, rub_excl[para])
+    par_tocados = {}          # (verba, rubrica) da regra que existem na ficha desta pessoa -> motivo
 
     uf = _UF()
     # 00022 é somada na 00021 (regra da procedure): as duas entram no MESMO
@@ -185,7 +202,11 @@ def comparar_pessoa(consist, ergon, idx, formulas, presenca, tem_numfunc=True, c
         ev = f"{c['empresa']} {c['codigo']}"
         verbas[ev] = c
         uf.find(("V", ev))
+        cod5 = c["codigo"].zfill(5)
         for r in idx.por_verba.get(ev, ()):
+            if (cod5, r) in par_excl:                 # o par verba x rubrica não é comparado: não liga os dois
+                par_tocados[(ev, r)] = par_excl[(cod5, r)]
+                continue
             uf.union(("V", ev), ("R", r))
     for r in er:
         uf.find(("R", r))
@@ -195,12 +216,30 @@ def comparar_pessoa(consist, ergon, idx, formulas, presenca, tem_numfunc=True, c
         comps[uf.find(no)][no[0]].append(no[1])
 
     grupos = []
+    verba_par_excl = {}       # verba -> motivo, quando TODAS as rubricas dela foram excluídas por par
+    for (ev, r), m in par_tocados.items():
+        if not uf_tem_rubrica(uf, ev):
+            verba_par_excl.setdefault(ev, m)
+    rub_par_excl = {}         # rubrica ficou sem verba só por causa da exclusão do par
+    for (ev, r), m in par_tocados.items():
+        rub_par_excl.setdefault(r, m)
     for comp in comps.values():
         vs = sorted(comp["V"])
-        rs = sorted(comp["R"])
+        rs_todas = sorted(comp["R"])
+        # rubricas que a procedure não compara saem do valor do Ergon (a linha nem é gravada)
+        rs = [r for r in rs_todas if r not in rub_excl]
         vals_c = [verbas[v] for v in vs]
         vc = _r2(sum(x["valor"] for x in vals_c))
         ve = _r2(sum(er[r]["valor"] for r in rs if r in er))
+        motivo_regra = None
+        if rs_todas and not rs:
+            motivo_regra = rub_excl[rs_todas[0]]
+            rs = rs_todas
+            ve = _r2(sum(er[r]["valor"] for r in rs if r in er))
+        elif not vs and rs_todas and all(r in rub_par_excl for r in rs_todas):
+            motivo_regra = rub_par_excl[rs_todas[0]]
+        elif vs and not rs_todas and all(v in verba_par_excl for v in vs):
+            motivo_regra = verba_par_excl[vs[0]]
         if vc == 0 and ve == 0:
             continue
         # tipo
@@ -212,9 +251,11 @@ def comparar_pessoa(consist, ergon, idx, formulas, presenca, tem_numfunc=True, c
         dif = _r2(vc - ve)
         ignorado = any(idx.nao_comparada(v) for v in vs)
 
-        sem_depara_verba = bool(vs) and not rs
+        sem_depara_verba = bool(vs) and not rs and motivo_regra is None
         sem_depara_rubrica = (not vs) and all(not idx.rub_verbas.get(r) for r in rs)
-        if sem_depara_verba:
+        if motivo_regra:
+            sit = S_NAO_COMPARADA
+        elif sem_depara_verba:
             sit = S_VERBA_SEM_DEPARA
         elif sem_depara_rubrica:
             sit = S_RUBRICA_SEM_DEPARA
@@ -230,21 +271,25 @@ def comparar_pessoa(consist, ergon, idx, formulas, presenca, tem_numfunc=True, c
                 sit = S_NAO_PROG
         else:
             sit = S_AUSENTE_CONSIST if vc == 0 else S_ERGON_MAIOR
-        if presenca == "so_ergon":
+        if motivo_regra:
+            pass
+        elif presenca == "so_ergon":
             sit = S_SEM_FICHA_CONSIST if sit != S_RUBRICA_SEM_DEPARA else sit
         elif presenca == "so_consist":
             sit = S_NAO_MIGRADO if not tem_numfunc else S_SEM_FICHA_ERGON
             if sem_depara_verba:
                 sit = S_VERBA_SEM_DEPARA
-        chave = ("V:" + vs[0]) if sem_depara_verba else ("R:" + ",".join(rs))
+        chave = ("V:" + vs[0]) if (sem_depara_verba or (vs and not rs)) else ("R:" + ",".join(rs))
         grupos.append({
             "chave": chave, "tipo": tipo,
             "verbas": ",".join(v.split(" ")[1] for v in vs),
             "rubricas": ",".join(rs),
             "_vs": vs, "_rs": rs,
             "valor_consist": vc, "valor_ergon": ve, "dif": dif,
-            "situacao": sit, "ignorado": ignorado,
-            "causa": None, "causa_texto": None, "vantagem": None, "tem_atributo": None,
+            "situacao": sit, "ignorado": ignorado or bool(motivo_regra),
+            "causa": "REGRA_PROCEDURE" if motivo_regra else None,
+            "causa_texto": f"Não comparada — regra da procedure: {motivo_regra}." if motivo_regra else None,
+            "vantagem": None, "tem_atributo": None,
         })
 
     _diagnosticar(grupos, verbas, er, idx, formulas, presenca, cad, ctx, tem_numfunc)
@@ -257,7 +302,7 @@ def comparar_pessoa(consist, ergon, idx, formulas, presenca, tem_numfunc=True, c
 # Ordem de relevância da causa PRINCIPAL (a lista completa de dicas vai em causa_texto).
 # O cadastro (evento/atributo) vem antes das causas genéricas: "sem atributo" explica
 # melhor uma rubrica "não calculada" do que o próprio "não calculada".
-_PRIORIDADE = ["DE_PARA_TROCADO", "VINCULO_DESLIGADO", "SEM_EVENTO_CARGO", "CASCATA", "SEM_PROVIMENTO", "SEM_DESIGNACAO",
+_PRIORIDADE = ["DE_PARA_TROCADO", "REGRA_OUTRA_RUBRICA", "VINCULO_DESLIGADO", "SEM_EVENTO_CARGO", "CASCATA", "SEM_PROVIMENTO", "SEM_DESIGNACAO",
                "SEM_ATRIBUTO", "ATRIBUTO_FORA_VIGENCIA", "ATRIBUTO_OUTRA_VARIANTE", "ATRIBUTO_PARAMETRO", "ATRIBUTO_SO_ERGON",
                "REFERENCIA", "PROPORCAO", "ARREDONDAMENTO", "COMPENSACAO", "ATRIBUTO_SEM_CALCULO", "NAO_PROGRAMADA",
                "NAO_CALCULADA", "SEM_FICHA_COM_CADASTRO", "AUSENTE_CONSIST", "ATRIBUTO_OK", "RAIZ"]
@@ -329,6 +374,19 @@ def _diagnosticar(grupos, verbas, er, idx, formulas, presenca, cad=None, ctx=Non
                         if o["valor_ergon"] == 0 and abs(o["valor_consist"] - alvo) <= TOLERANCIA and o["valor_consist"] > 0:
                             dicas.append(("DE_PARA_TROCADO", f"Valor idêntico (R$ {_fmt(alvo)}) ao da verba {o['verbas']} do Consist, que não foi calculada no Ergon — possível de-para trocado."))
                             break
+            # --- o mesmo valor está num grupo que a procedure NÃO compara para este servidor (regra) — de-para x regra
+            if g["situacao"] in (S_NAO_CALC, S_NAO_PROG, S_AUSENTE_CONSIST):
+                for o in grupos:
+                    if o is g or o["causa"] != "REGRA_PROCEDURE" or o["tipo"] != g["tipo"]:
+                        continue
+                    if vc == 0 and o["valor_consist"] > 0 and abs(o["valor_consist"] - ve) <= TOLERANCIA:
+                        dicas.append(("REGRA_OUTRA_RUBRICA", f"O Ergon pagou R$ {_fmt(ve)} em {rot_rubs}, valor idêntico ao da verba {o['verbas']} do Consist — que a procedure NÃO compara para este servidor "
+                                      f"(o de-para leva essa verba para {o['rubricas'] or 'rubricas que a regra exclui'}). Provável: para este tipo de servidor o Ergon paga em outra rubrica — o de-para precisa prever esse caso."))
+                        break
+                    if ve == 0 and o["valor_ergon"] > 0 and abs(o["valor_ergon"] - vc) <= TOLERANCIA:
+                        dicas.append(("REGRA_OUTRA_RUBRICA", f"O Ergon pagou R$ {_fmt(vc)} na rubrica {o['rubricas']}, que a procedure NÃO compara para este servidor, e o Consist pagou o mesmo valor em {g['verbas']} — "
+                                      "o de-para não leva essa verba para a rubrica que o Ergon usa neste caso."))
+                        break
             # --- compensação com outro grupo
             for o in divergentes:
                 if o is g or o["tipo"] != g["tipo"] or o["situacao"] in estruturais:
@@ -431,9 +489,25 @@ def _cadastro_carregado(projeto_id):
             f"(SELECT count(*) FROM ff_cad_eventos WHERE projeto_id = {pid}) AS eventos, "
             f"(SELECT count(*) FROM ff_cad_vantagens WHERE projeto_id = {pid}) AS vantagens, "
             f"(SELECT count(*) FROM ff_cad_pensionistas WHERE projeto_id = {pid}) AS pensionistas, "
-            f"(SELECT count(*) FROM ff_cad_tipos_evento WHERE projeto_id = {pid}) AS tipos_evento")
+            f"(SELECT count(*) FROM ff_cad_tipos_evento WHERE projeto_id = {pid}) AS tipos_evento, "
+            + (f"(SELECT count(*) FROM ff_cad_setores WHERE projeto_id = {pid}) AS setores" if _tabela_existe("ff_cad_setores") else "0 AS setores"))
     except db.DbError:
-        return {"funcionarios": 0, "vinculos": 0, "eventos": 0, "vantagens": 0, "pensionistas": 0, "tipos_evento": 0}
+        return {"funcionarios": 0, "vinculos": 0, "eventos": 0, "vantagens": 0, "pensionistas": 0, "tipos_evento": 0, "setores": 0}
+
+
+def _tabela_existe(nome):
+    try:
+        return bool((db.fetch_one(f"SELECT to_regclass({db.q(nome)}) IS NOT NULL AS ok") or {}).get("ok"))
+    except db.DbError:
+        return False
+
+
+def _coluna_existe(tabela, coluna):
+    try:
+        return (db.fetch_one("SELECT count(*) AS n FROM information_schema.columns "
+                             f"WHERE table_name = {db.q(tabela)} AND column_name = {db.q(coluna)}") or {}).get("n", 0) > 0
+    except db.DbError:
+        return False
 
 
 def _tem_colunas_novas():
@@ -483,6 +557,23 @@ def _tipos_evento(projeto_id):
             for r in db.fetch_all(f"SELECT tipoevento, natureza_principal FROM ff_cad_tipos_evento WHERE projeto_id = {db.q(projeto_id)}")}
 
 
+def _prioridades_evento(projeto_id):
+    """TIPOEVENTO (maiúsculo) -> PRIORIDADE_EXERC (desempate do setor do servidor); vazio sem a migração 051."""
+    if not _coluna_existe("ff_cad_tipos_evento", "prioridade_exerc"):
+        return {}
+    return {r["tipoevento"].strip().upper(): r["prioridade_exerc"] for r in db.fetch_all(
+        f"SELECT tipoevento, prioridade_exerc FROM ff_cad_tipos_evento WHERE projeto_id = {db.q(projeto_id)}")}
+
+
+def _setores(projeto_id):
+    """HSETOR_ da carga (planilha de Setores) como IndiceSetores; vazio se não carregada."""
+    if not _tabela_existe("ff_cad_setores"):
+        return regras_proc.IndiceSetores()
+    return regras_proc.IndiceSetores(db.fetch_all(
+        "SELECT setor, emp_codigo, tiposetor, paisetor, to_char(dataini, 'YYYY-MM-DD') AS dataini, to_char(datafim, 'YYYY-MM-DD') AS datafim "
+        f"FROM ff_cad_setores WHERE projeto_id = {db.q(projeto_id)}"))
+
+
 def _agrupar(rows, chave="numfunc"):
     d = {}
     for r in rows:
@@ -527,6 +618,10 @@ def processar(projeto_id, mesano, ao_progredir=None):
         modos = _modo_atributos(projeto_id, mesano, ini_m, fim_m) if cargas_cad["vantagens"] else {}
         ctx = cadastro.novo_ctx(mesano, cargas_cad["vinculos"], cargas_cad["eventos"], cargas_cad["vantagens"], modos,
                                 tipos=_tipos_evento(projeto_id) if cargas_cad["tipos_evento"] else None)
+    usa_regras = bool(usa_cad and cargas_cad["vinculos"])      # as regras da procedure precisam do vínculo (categoria, tipo, empresa)
+    prio_ev = _prioridades_evento(projeto_id) if usa_regras else {}
+    setores = _setores(projeto_id) if usa_regras else regras_proc.IndiceSetores()
+    tipos_nat = ctx["tipos"] if ctx else {}
     totais["cadastro"] = {k: int(v) for k, v in cargas_cad.items()} if (usa_cad or usa_pens) else None
     for i, k in enumerate(passos):
         filtro_c = (f"mod(numfunc, {BALDES}) = {k}" if k >= 0 else "numfunc IS NULL")
@@ -573,7 +668,7 @@ def processar(projeto_id, mesano, ao_progredir=None):
                     f"FROM ff_cad_vinculos WHERE {bp}")}
             if cargas_cad["eventos"]:
                 evs = _agrupar(db.fetch_all(
-                    "SELECT numfunc, numvinc, tipoevento, formaprov, cargo, setor, referencia, jornada, "
+                    "SELECT numfunc, numvinc, tipoevento, formaprov, cargo, setor, referencia, jornada, emp_codigo, "
                     "to_char(dtini, 'YYYY-MM-DD') AS dtini, to_char(dtfim, 'YYYY-MM-DD') AS dtfim "
                     f"FROM ff_cad_eventos WHERE {bp}"))
             if cargas_cad["vantagens"]:
@@ -637,7 +732,11 @@ def processar(projeto_id, mesano, ao_progredir=None):
                     cad = {"matricula": p["matricula"], "vinculo_por_matricula": vinc_matric.get((p["matricula"] or "")[:13]),
                            "vinculo": None, "vantagens": [], "eventos": [], "cargo": None, "funcao": None,
                            "tem_evento": None, "situacao_cadastral": None, "sit_cod": None}
-            gs = comparar_pessoa(p["consist"], p["ergon"], idx, formulas, pres, tem_numfunc=p["numfunc"] is not None, cad=cad, ctx=ctx)
+            reg = None
+            if usa_regras and p["numfunc"] is not None and (cad or {}).get("vinculo"):
+                reg = regras_proc.contexto_regras(cad["vinculo"], ev_p, ev_a, mesano, tipos_nat, prio_ev, setores)
+                cad["regras"] = reg
+            gs = comparar_pessoa(p["consist"], p["ergon"], idx, formulas, pres, tem_numfunc=p["numfunc"] is not None, cad=cad, ctx=ctx, regras=reg)
             qtd = sum(1 for g in gs if not g["ignorado"])
             div = [g for g in gs if g["situacao"] in SIT_DIVERGENTES and not g["ignorado"]]
             pc = sum(c["valor"] for c in p["consist"] if c["tipo"] == "P")
@@ -718,13 +817,13 @@ def estado_cargas(projeto_id):
     try:
         for r in db.fetch_all(
                 "SELECT DISTINCT ON (lado) lado, nome_arquivo, concluido_em FROM ff_cargas "
-                f"WHERE projeto_id = {pid} AND status = 'concluido' AND lado IN ('funcionarios', 'vinculos', 'eventos', 'vantagens', 'pensionistas', 'tipos_evento') "
+                f"WHERE projeto_id = {pid} AND status = 'concluido' AND lado IN ('funcionarios', 'vinculos', 'eventos', 'vantagens', 'pensionistas', 'tipos_evento', 'setores') "
                 "ORDER BY lado, concluido_em DESC"):
             ultimas[r["lado"]] = r
     except db.DbError:
         pass
     cadastro_estado = {k: {"linhas": int(cad[k]), "arquivo": (ultimas.get(k) or {}).get("nome_arquivo"),
-                           "em": (ultimas.get(k) or {}).get("concluido_em")} for k in ("funcionarios", "vinculos", "eventos", "vantagens", "pensionistas", "tipos_evento")}
+                           "em": (ultimas.get(k) or {}).get("concluido_em")} for k in ("funcionarios", "vinculos", "eventos", "vantagens", "pensionistas", "tipos_evento", "setores")}
     return {"depara": dep, "fontes": fon, "cargas": cargas, "cadastro": cadastro_estado}
 
 
@@ -782,7 +881,12 @@ def resumo(projeto_id, mesano):
         cad["por_atributo"] = db.fetch_all(
             f"SELECT tem_atributo, count(*) AS grupos FROM ff_grupos WHERE {base} AND NOT ignorado AND tem_atributo IS NOT NULL "
             f"AND situacao IN {_sql_in(SIT_DIVERGENTES)} GROUP BY 1 ORDER BY 2 DESC")
-    return {"pessoas": pessoas, "por_situacao": por_situacao, "por_causa": por_causa, "por_empresa": por_empresa, "cadastro": cad}
+    por_regra = db.fetch_all(f"""
+        SELECT regexp_replace(replace(causa_texto, 'Não comparada — regra da procedure: ', ''), ' \\(servidor: [^)]*\\)', '') AS motivo,
+               count(*) AS grupos, count(DISTINCT pessoa_id) AS pessoas
+        FROM ff_grupos WHERE {base} AND causa = 'REGRA_PROCEDURE' GROUP BY 1 ORDER BY count(*) DESC LIMIT 12""")
+    return {"pessoas": pessoas, "por_situacao": por_situacao, "por_causa": por_causa, "por_empresa": por_empresa, "cadastro": cad,
+            "por_regra": por_regra}
 
 
 def ranking_rubricas(projeto_id, mesano, limite=40, situacao=None, causa=None, escopo="divergencias"):
@@ -962,15 +1066,23 @@ def _cadastro_servidor(projeto_id, mesano, p):
             "to_char(dtaposent, 'YYYY-MM-DD') AS dtaposent, to_char(dtvac, 'YYYY-MM-DD') AS dtvac "
             f"FROM ff_cad_vinculos WHERE projeto_id = {pid} AND numfunc = {nf} AND numvinc = {nv}")
         eventos = db.fetch_all(
-            "SELECT tipoevento, formaprov, cargo, setor, referencia, jornada, to_char(dtini, 'YYYY-MM-DD') AS dtini, "
+            "SELECT numvinc, emp_codigo, tipoevento, formaprov, cargo, setor, referencia, jornada, to_char(dtini, 'YYYY-MM-DD') AS dtini, "
             f"to_char(dtfim, 'YYYY-MM-DD') AS dtfim FROM ff_cad_eventos WHERE projeto_id = {pid} AND numfunc = {nf} "
-            "ORDER BY dtini DESC NULLS LAST LIMIT 40")
+            "ORDER BY dtini DESC NULLS LAST")
         vants = db.fetch_all(
             "SELECT vantagem, rubrica, valor, info, valor2, valor3, obs_migracao, obs, to_char(dtini, 'YYYY-MM-DD') AS dtini, "
             f"to_char(dtfim, 'YYYY-MM-DD') AS dtfim FROM ff_cad_vantagens WHERE projeto_id = {pid} AND numfunc = {nf} AND numvinc = {nv} "
             "ORDER BY vantagem")
     except db.DbError:
         return None
+    regras = None
+    if vinc:
+        ant = vinc.get("numvincant")
+        regras = regras_proc.contexto_regras(vinc, [e for e in eventos if e["numvinc"] == nv],
+                                             [e for e in eventos if ant is not None and e["numvinc"] == ant], mesano,
+                                             tipos, _prioridades_evento(projeto_id), _setores(projeto_id))
+        regras["texto"] = regras_proc.rotulo_contexto(regras)
+    eventos = eventos[:40]
     for e in eventos:
         e["vigente"] = cadastro._vigente(e["dtini"], e["dtfim"], ini, fim)
         e["natureza"] = cadastro.natureza_rotulo(e, tipos)
@@ -978,7 +1090,7 @@ def _cadastro_servidor(projeto_id, mesano, p):
         v["vigente"] = cadastro._vigente(v["dtini"], v["dtfim"], ini, fim)
     if not (func or vinc or eventos or vants or pens):
         return None
-    return {"funcionario": func, "pensionista": pens, "vinculo": vinc, "eventos": eventos, "vantagens": vants}
+    return {"funcionario": func, "pensionista": pens, "vinculo": vinc, "eventos": eventos, "vantagens": vants, "regras": regras}
 
 
 def apagar_competencia(projeto_id, mesano):

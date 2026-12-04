@@ -2033,6 +2033,13 @@
           <div class="ff-prog"><div id="ff-pensionistas-prog"></div></div>
           <div class="muted">Liga a ficha do Consist (sem NUMFUNC) ao Ergon pela matrícula = FLEX_CAMPO_14.</div>
         </div>
+        <div class="ff-slot" id="ff-slot-setores">
+          <div class="ff-slot-t">11 · Setores — HSETOR_ (opcional)</div>
+          <div class="muted" id="ff-setores-status">Nenhum arquivo carregado.</div>
+          <label class="btn secondary small">📂 Escolher CSV de hsetor_<input type="file" id="ff-setores-file" accept=".csv,.txt" hidden></label>
+          <div class="ff-prog"><div id="ff-setores-prog"></div></div>
+          <div class="muted">Descobre o ÓRGÃO/secretaria do servidor — algumas rubricas deixam de ser comparadas por órgão (14, 18, 29).</div>
+        </div>
       </div>
       <div class="muted" id="ff-cad-aviso" style="margin-bottom:8px;"></div>
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
@@ -14272,7 +14279,7 @@ const FF_SIT_COR = {
 };
 const FF_CAUSA = {
   ARREDONDAMENTO: "Arredondamento", PROPORCAO: "Proporção fixa entre os valores", REFERENCIA: "Percentual/base de cálculo diferente",
-  DE_PARA_TROCADO: "De-para possivelmente trocado", COMPENSACAO: "Compensa com outra rubrica", CASCATA: "Efeito cascata (reflexo)",
+  DE_PARA_TROCADO: "De-para possivelmente trocado", REGRA_OUTRA_RUBRICA: "Valor pago em rubrica que a regra exclui", COMPENSACAO: "Compensa com outra rubrica", CASCATA: "Efeito cascata (reflexo)",
   RAIZ: "Causa raiz provável", NAO_CALCULADA: "Ergon não calculou", NAO_PROGRAMADA: "Rubrica sem fórmula/origem",
   AUSENTE_CONSIST: "Só o Ergon pagou", DE_PARA: "Mapeamento / vínculo", SEM_DIAGNOSTICO: "Sem diagnóstico automático",
   // 181ª rodada — diagnóstico pelo cadastro do Ergon
@@ -14284,7 +14291,7 @@ const FF_CAUSA = {
   APOSENTADO_SEM_FICHA: "Aposentado sem ficha no Ergon", NAO_MIGRADO: "Vínculo/pensionista não migrado",
   SEM_FICHA_COM_CADASTRO: "Cadastrado, mas sem ficha calculada", PENSIONISTA_SEM_FICHA: "Pensionista sem ficha calculada",
 };
-const FF_CAD_LADOS = ["funcionarios","vinculos","eventos","vantagens","pensionistas","tipos_evento"];
+const FF_CAD_LADOS = ["funcionarios","vinculos","eventos","vantagens","pensionistas","tipos_evento","setores"];
 const ffDt = iso => iso ? String(iso).slice(0,10).split("-").reverse().join("/") : "—";
 const ffCpf = c => { const d=String(c||"").replace(/\D/g,""); return d.length===11 ? `•••.${d.slice(3,6)}.${d.slice(6,9)}-••` : (c?"••••":"—"); };
 const FF_DIVERGENCIAS = ["RUBRICA SIGEP NÃO CALCULADA","RUBRICA SIGEP NÃO PROGRAMADA","RUBRICA CONSIST A MAIOR","RUBRICA SIGEP A MAIOR","RUBRICA CONSIST AUSENTE FF"];
@@ -14317,7 +14324,8 @@ async function ffCarregarEstado(manterSelecao){
     $(`ff-slot-${l}`).classList.toggle("ff-slot-ok", !!c.linhas);
   }
   const faltam = [["vinculos","Vínculos"],["eventos","Eventos de cargo"],["vantagens","Vantagens"]].filter(([l])=>!(cad[l]&&cad[l].linhas)).map(x=>x[1]);
-  $("ff-cad-aviso").textContent = faltam.length ? `Sem o cadastro completo o diagnóstico fica limitado — faltam: ${faltam.join(", ")}.` : "Cadastro carregado: depois de trocar qualquer um destes arquivos, use ↻ Reprocessar na competência para aplicar.";
+  $("ff-cad-aviso").textContent = (faltam.length ? `Sem o cadastro completo o diagnóstico fica limitado — faltam: ${faltam.join(", ")}.` : "Cadastro carregado: depois de trocar qualquer um destes arquivos, use ↻ Reprocessar na competência para aplicar.")
+    + ((cad.vinculos&&cad.vinculos.linhas&&!(cad.setores&&cad.setores.linhas)) ? " Sem os Setores (HSETOR_) as regras por órgão da procedure usam a empresa como órgão (estimativa)." : "");
   const sel = $("ff-mesano"), atual = manterSelecao===false ? "" : (FF.mesano || sel.value);
   sel.innerHTML = `<option value="">Competência…</option>` + FF.competencias.map(c=>`<option value="${c.mesano}">${c.rotulo}${c.pessoas?"":" (não processada)"}</option>`).join("");
   const proc = FF.competencias.filter(c=>c.pessoas>0);
@@ -14413,6 +14421,7 @@ function ffRenderGeral(){
           <div class="ff-num">${ffI(c.grupos)}</div></div>`).join("") || `<div class="muted">Nenhuma divergência.</div>`; })()}
       </div>
     </div>
+    ${ffCardRegras(r)}
     ${ffCardCadastro(r)}
     <div class="card"><h3>Por empresa (legado)</h3><div class="table-wrap"><table class="ff-tab">
       <thead><tr><th>Empresa</th><th class="ff-num">Servidores</th><th class="ff-num">Com divergência</th><th class="ff-num">%</th><th class="ff-num">Σ |Δ| (R$)</th></tr></thead>
@@ -14420,6 +14429,14 @@ function ffRenderGeral(){
         <td class="ff-num">${(Number(e.com_divergencia)/Math.max(Number(e.pessoas),1)*100).toLocaleString("pt-BR",{maximumFractionDigits:1})}%</td><td class="ff-num">${ffN(e.soma_abs_dif)}</td></tr>`).join("")}</tbody></table></div></div>`;
 }
 
+function ffCardRegras(r){
+  const itens = r.por_regra || [];
+  if(!itens.length) return "";
+  return `<div class="card"><h3>Não comparadas por regra da procedure</h3>
+    <div class="view-sub" style="margin-top:-6px;">A rotina TPCR_COMPARA_FOLHA não compara certas rubricas conforme o tipo de evento, a categoria, o tipo de vínculo, a empresa ou o órgão do servidor. Elas ficam fora das divergências (e continuam visíveis no contracheque, marcadas "NÃO COMPARADA").</div>
+    ${itens.map(x=>`<div class="ff-barra" style="grid-template-columns:1fr auto auto;"><div>${esc(x.motivo)}</div><div class="ff-num">${ffI(x.pessoas)} servidor(es)</div><div class="ff-num muted">${ffI(x.grupos)} linhas</div></div>`).join("")}
+  </div>`;
+}
 function ffCardCadastro(r){
   const c = r.cadastro || {};
   if(!(c.por_tem_evento||[]).length && !(c.por_situacao_cadastral||[]).length && !(c.por_atributo||[]).length) return "";
@@ -14517,13 +14534,14 @@ function ffRenderCc(){
     let html = "";
     for(let i=0;i<n;i++){
       html += `<tr class="${divergente?"ff-div":""}">${linhaC(L[i])}`;
-      if(i===0) html += `<td class="ff-mid" rowspan="${n}">${g.ignorado?pill("CONSIGNAÇÃO","faint"):ffBadge(g.situacao)}<div style="margin-top:4px;">${ffDif(g.dif)}</div>${g.ignorado?`<div class="muted">não comparada</div>`:""}
+      if(i===0) html += `<td class="ff-mid" rowspan="${n}">${g.ignorado?(g.causa==="REGRA_PROCEDURE"?`<span title="${esc(g.causa_texto||"")}">${pill("NÃO COMPARADA","warn")}</span>`:pill("CONSIGNAÇÃO","faint")):ffBadge(g.situacao)}${g.causa==="REGRA_PROCEDURE"?"":`<div style="margin-top:4px;">${ffDif(g.dif)}</div>`}${g.ignorado?`<div class="muted">${g.causa==="REGRA_PROCEDURE"?"regra da procedure":"não comparada"}</div>`:""}
+        ${g.causa==="REGRA_PROCEDURE"?`<button class="btn ghost small" data-ffregra="${gi}" style="margin-top:4px;">ℹ Regra</button>`:""}
         ${g.vantagem&&!g.ignorado?`<div style="margin-top:3px;" title="Atributo esperado pelo de-para">${g.tem_atributo==="Sim"?pill("🏷 atributo ok","ok"):g.tem_atributo==="Não"?pill("🏷 sem atributo","danger"):""}<div class="muted ff-vig">${esc(g.vantagem)}</div></div>`:""}
         ${n>1?`<div class="muted" style="margin-top:2px;">soma: ${ffN(g.valor_consist)} × ${ffN(g.valor_ergon)}</div>`:""}
         ${g.causa_texto&&!g.ignorado?`<button class="btn ghost small" data-ffwhy="${gi}" style="margin-top:4px;">💡 Por quê?</button>`:""}</td>`;
       html += `${linhaE(R[i])}</tr>`;
     }
-    if(g.causa_texto && !g.ignorado) html += ffLinhaPorque(g, gi, d);
+    if(g.causa_texto && (!g.ignorado || g.causa==="REGRA_PROCEDURE")) html += ffLinhaPorque(g, gi, d);
     secoes[g.tipo].push(html);
   });
   // linhas que não caíram em nenhum grupo (ex.: valor zero, ou fora do escopo)
@@ -14564,7 +14582,7 @@ function ffLinhaPorque(g, gi, d){
   const fm = rs.map(r=>{ const f=d.formulas[r]; return `<span class="ff-chip" data-fffonte="${r}" title="Ver a regra de cálculo nos fontes">📜 ${r} ${esc(f.nome||"")}</span>`; }).join("");
   const atrs = [...new Set(rs.flatMap(r=>d.formulas[r].atributos||[]))];
   return `<tr class="ff-why" id="ff-why-${gi}" hidden><td colspan="9"><div class="ff-why-box">
-    <b>Diagnóstico</b><ul>${partes.map(t=>`<li>${esc(t)}</li>`).join("")}</ul>
+    <b>${g.causa==="REGRA_PROCEDURE"?"Regra da procedure":"Diagnóstico"}</b><ul>${partes.map(t=>`<li>${esc(t)}</li>`).join("")}</ul>
     ${ig?`<div>📊 <b>${ffI(ig.n)}</b> servidor(es) têm esta mesma situação nesta rubrica${Number(ig.mesma_dif)>1?`, sendo <b>${ffI(ig.mesma_dif)}</b> com exatamente a mesma diferença (${ffDif(g.dif)}) — provável problema de <b>regra/cadastro</b>, não do servidor`:`; a diferença deste servidor é individual`}. <span class="ff-chip" data-ffver-chave="${esc(g.chave)}" data-ffver-sit="${esc(g.situacao)}">ver todos →</span></div>`:""}
     ${fm?`<div style="margin-top:6px;">Regra de cálculo no Ergon: ${fm}</div>`:""}
     ${atrs.length?`<div class="muted">Atributos que a fórmula consulta: ${atrs.map(esc).join(", ")}</div>`:""}
@@ -14773,6 +14791,7 @@ function ffCadastroCc(d){
       ${cel("Cargo vigente", esc(p.cargo||""))}
       ${cel("Referência salarial", esc(p.referencia||""))}
     </div>
+    ${cd.regras?`<div class="muted" style="margin:6px 0;" title="Variáveis que a procedure usa para decidir quais rubricas NÃO comparar"><b>Regras da procedure</b> — ${esc(cd.regras.texto||"")}</div>`:""}
     <details open><summary class="muted" style="font-weight:600;">Eventos de cargo (${ffI(evs.length)}${vigEv.length?` · ${vigEv.length} vigente(s) na competência`:" · nenhum vigente na competência"})</summary>
       <div class="table-wrap"><table class="ff-tab"><thead><tr><th>Natureza</th><th>Evento</th><th>Cargo</th><th>Referência</th><th>Setor</th><th>Jornada</th><th>Início</th><th>Fim</th><th>Na competência</th></tr></thead>
       <tbody>${evs.map(e=>`<tr><td>${esc(e.natureza)}</td><td>${esc(e.tipoevento||"")}${e.formaprov?` <span class="muted">(${esc(e.formaprov)})</span>`:""}</td><td>${esc(e.cargo||"")}</td><td>${esc(e.referencia||"")}</td><td>${esc(e.setor||"")}</td><td>${esc(e.jornada||"")}</td><td>${ffDt(e.dtini)}</td><td>${ffDt(e.dtfim)}</td><td>${vigPill(e.vigente)}</td></tr>`).join("")||`<tr class="empty-row"><td colspan="9">Nenhum evento de cargo no cadastro.</td></tr>`}</tbody></table></div>
@@ -14806,7 +14825,9 @@ const FF_CAD = {
       return [ffInt(g("NUMFUNC")),ffInt(g("NUMVINC")),ffSan(g("VANTAGEM")),ffData(g("DTINI")),ffData(g("DTFIM")),ffDec(g("VALOR")),ffSan(g("INFO")),
         ffDec(g("VALOR2")),ffDec(g("VALOR3")),auto?"t":"f",auto?"":obs.slice(0,200)]; }},
   tipos_evento: {rot:"tipos de evento", obrig:["TIPOEVENTO","NATUREZA_PRINCIPAL"], pk:[0],
-    linha:(g)=>[ffSan(g("TIPOEVENTO")),ffSan(g("NOME")),ffSan(g("NATUREZA")),ffSan(g("NATUREZA_PRINCIPAL"))]},
+    linha:(g)=>[ffSan(g("TIPOEVENTO")),ffSan(g("NOME")),ffSan(g("NATUREZA")),ffSan(g("NATUREZA_PRINCIPAL")),ffInt(g("PRIORIDADE_EXERC"))]},
+  setores: {rot:"setores", obrig:["SETOR","EMP_CODIGO","TIPOSETOR"], pk:null, exige:[0],
+    linha:(g)=>[ffSan(g("SETOR")),ffInt(g("EMP_CODIGO")),ffSan(g("TIPOSETOR")),ffSan(g("PAISETOR")),ffData(g("DATAINI")),ffData(g("DATAFIM")),ffSan(g("NOMESETOR"))]},
   pensionistas: {rot:"pensionistas", obrig:["NUMFUNC","NUMVINC","NUMERO","FLEX_CAMPO_14"], pk:[0,1,2],
     linha:(g)=>[ffInt(g("NUMFUNC")),ffInt(g("NUMVINC")),ffInt(g("NUMERO")),ffSan(g("NOME")),ffSan(g("CPF")),ffInt(g("EMP_CODIGO")),ffSan(g("FLEX_CAMPO_14"))]},
 };
@@ -14906,8 +14927,8 @@ function wireFolhaFichas(){
   $("ff-cc-busca").addEventListener("click", e=>{ const c=e.target.closest("[data-ffpessoa]"); if(c) ffAbrirContracheque(c.dataset.ffpessoa); });
   $("ff-cc-so-div").addEventListener("change", ()=>ffRenderCc());
   $("ff-cc").addEventListener("click", e=>{
-    const w=e.target.closest("[data-ffwhy]"), f=e.target.closest("[data-fffonte]"), v=e.target.closest("[data-ffver-chave]");
-    if(w){ const tr=$("ff-why-"+w.dataset.ffwhy); if(tr) tr.hidden=!tr.hidden; }
+    const w=e.target.closest("[data-ffwhy],[data-ffregra]"), f=e.target.closest("[data-fffonte]"), v=e.target.closest("[data-ffver-chave]");
+    if(w){ const tr=$("ff-why-"+(w.dataset.ffwhy ?? w.dataset.ffregra)); if(tr) tr.hidden=!tr.hidden; }
     else if(f) ffAbrirFonte(f.dataset.fffonte);
     else if(v){ FF.chave=v.dataset.ffverChave; FF.pagina=1; FF.aba="servidores"; ffRenderAba().then(()=>{ $("ff-s-situacao").value=v.dataset.ffverSit; $("ff-s-so-div").checked=true; ffCarregarServidores(); }); }
   });
