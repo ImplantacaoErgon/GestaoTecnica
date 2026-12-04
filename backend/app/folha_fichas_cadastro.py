@@ -228,6 +228,12 @@ def diagnosticar_cadastro(g, verbas, idx, cad, ctx, presenca, tem_numfunc):
                 "(a consulta devolve mais de uma linha) e o cálculo da folha pode pagar em dobro ou ignorar — ajuste o cadastro." % (len(dup), vantagem)))
     nao_calculada = sit in ("RUBRICA SIGEP NÃO CALCULADA", "RUBRICA SIGEP NÃO PROGRAMADA")
     vc, ve = g["valor_consist"], g["valor_ergon"]
+    rej = cad.get("rejeicoes") or []                       # rejeições da migração (183ª rodada)
+
+    def _dica_rejeicao(rows):
+        from . import folha_fichas_rejeicoes as fr
+        return ("REJEICAO_MIGRACAO", fr.texto_diagnostico(rows, ctx.get("rej_indice"), vinculo_existe=bool(cad.get("vinculo")),
+                                                          evento_vigente=bool(cad.get("cargo") or cad.get("funcao"))))
 
     if sit == "VÍNCULO NÃO MIGRADO":
         if ctx["vinculos"]:
@@ -237,6 +243,8 @@ def diagnosticar_cadastro(g, verbas, idx, cad, ctx, presenca, tem_numfunc):
                               "mas a ficha do Consist veio sem NUMFUNC/NUMVINC — ligar a ficha ao vínculo migrado."))
             else:
                 dicas.append(("NAO_MIGRADO", f"A matrícula {cad.get('matricula') or '—'} não consta nos Vínculos nem nos Pensionistas (FLEX_CAMPO_14) do Ergon — o vínculo/pensionista ainda não foi migrado (ou a matrícula difere do Consist)."))
+        if rej:
+            dicas.insert(0, _dica_rejeicao(rej))
         return dicas, None, None
 
     # ---- servidor sem ficha no Ergon / não migrado: o cadastro explica o porquê
@@ -257,6 +265,8 @@ def diagnosticar_cadastro(g, verbas, idx, cad, ctx, presenca, tem_numfunc):
         elif cad["tem_evento"] and cad["sit_cod"] in (None, "APOSENTADO"):
             dicas.append(("SEM_FICHA_COM_CADASTRO", f"O vínculo está no Ergon com {cad['tem_evento'].lower()} ({cad['cargo']['cargo'] if cad['cargo'] else 'sem cargo'}"
                           f"{', ref. ' + cad['cargo']['referencia'] if cad['cargo'] and cad['cargo'].get('referencia') else ''}) mas não tem ficha calculada nesta competência — o cálculo não rodou para ele ou foi excluído da folha."))
+        if rej:
+            dicas.insert(0, _dica_rejeicao(rej))
         return dicas, vantagem, tem_atr
 
     # ---- grupos de valor
@@ -270,6 +280,9 @@ def diagnosticar_cadastro(g, verbas, idx, cad, ctx, presenca, tem_numfunc):
                 dicas.append(("SEM_PROVIMENTO", f"Rubrica de vencimento ({', '.join(sorted(rs & RUBRICAS_PROVIMENTO))}) sem evento de provimento (cargo) vigente em {ctx['mes_rot']} — sem cargo o Ergon não calcula."))
             if rs & RUBRICAS_DESIGNACAO and not cad["funcao"]:
                 dicas.append(("SEM_DESIGNACAO", f"Rubrica de função/designação ({', '.join(sorted(rs & RUBRICAS_DESIGNACAO))}) sem evento de designação vigente em {ctx['mes_rot']}."))
+        if rej and any(c in ("SEM_EVENTO_CARGO", "SEM_PROVIMENTO", "SEM_DESIGNACAO") for c, _ in dicas):
+            # o evento que faltaria foi rejeitado na migração: é a causa raiz do "sem provimento/designação"
+            dicas.insert(0, _dica_rejeicao([r for r in rej if r["escopo"] in ("evento", "vinculo")] or rej))
         dicas.extend(d_attr)
         if tem_atr == "Sim" and vantagem:
             v = next((x for x in cad["vantagens"] if x["vantagem"] == vantagem and x["vigente"]), None)

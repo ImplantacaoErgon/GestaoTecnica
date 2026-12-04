@@ -103,6 +103,22 @@ COLUNA_IDENTIFICADOR = "MATRICULA"
 COLUNA_MSG_ERRO = "MSG_ERRO"
 
 
+def _so_cabecalho_com_msg_erro(conteudo_bytes):
+    """CSV (não xlsx) com cabeçalho contendo MSG_ERRO e nenhuma linha de dados -> a "aba" para o leitor normal;
+    qualquer outro caso -> None (o erro original é mantido)."""
+    try:
+        from .comparacao_folha_import import _parece_xlsx, _CsvComoAba
+        if _parece_xlsx(conteudo_bytes):
+            return None
+        aba = _CsvComoAba(conteudo_bytes)
+        cab = next(aba.iter_rows(min_row=1, max_row=1, values_only=True), None)
+        if cab and COLUNA_MSG_ERRO in [str(c).strip() for c in cab if c is not None]:
+            return aba
+    except Exception:
+        pass
+    return None
+
+
 def processar_planilha(conteudo_bytes, fase):
     """Lê o arquivo (csv ou xlsx, formato detectado pelo CONTEÚDO, não
     pela extensão do nome -- ver _abrir_primeira_aba_com_dados) e devolve
@@ -118,7 +134,11 @@ def processar_planilha(conteudo_bytes, fase):
     try:
         ws = _abrir_primeira_aba_com_dados(conteudo_bytes)
     except Exception as e:
-        raise MigracaoRejeicoesImportError(str(e))
+        # 183ª rodada: planilha SÓ COM CABEÇALHO é um resultado válido ("nenhum vínculo rejeitado nesta fase")
+        # -- registra a carga com 0 linhas em vez de recusar o arquivo.
+        ws = _so_cabecalho_com_msg_erro(conteudo_bytes)
+        if ws is None:
+            raise MigracaoRejeicoesImportError(str(e))
 
     linhas_iter = ws.iter_rows(min_row=1, values_only=True)
     cabecalho = next(linhas_iter, None)
@@ -149,6 +169,4 @@ def processar_planilha(conteudo_bytes, fase):
             "dados": dados,
         })
 
-    if not resultado:
-        raise MigracaoRejeicoesImportError("Arquivo sem nenhuma linha de dados.")
-    return resultado
+    return resultado   # lista vazia = planilha só com cabeçalho (nenhuma rejeição)

@@ -38,6 +38,7 @@ from collections import defaultdict
 from . import db
 from . import folha_fichas_cadastro as cadastro
 from . import folha_fichas_regras as regras_proc
+from . import folha_fichas_rejeicoes as rejeicoes
 
 TOLERANCIA = 0.05
 ESCOPO_COD_CALC = (1, 7)
@@ -306,7 +307,7 @@ def comparar_pessoa(consist, ergon, idx, formulas, presenca, tem_numfunc=True, c
 # Ordem de relevância da causa PRINCIPAL (a lista completa de dicas vai em causa_texto).
 # O cadastro (evento/atributo) vem antes das causas genéricas: "sem atributo" explica
 # melhor uma rubrica "não calculada" do que o próprio "não calculada".
-_PRIORIDADE = ["DE_PARA_TROCADO", "REGRA_OUTRA_RUBRICA", "VINCULO_DESLIGADO", "SEM_EVENTO_CARGO", "CASCATA", "SEM_PROVIMENTO", "SEM_DESIGNACAO",
+_PRIORIDADE = ["DE_PARA_TROCADO", "REGRA_OUTRA_RUBRICA", "VINCULO_DESLIGADO", "REJEICAO_MIGRACAO", "SEM_EVENTO_CARGO", "CASCATA", "SEM_PROVIMENTO", "SEM_DESIGNACAO",
                "ATRIBUTO_DUPLICADO", "SEM_ATRIBUTO", "ATRIBUTO_FORA_VIGENCIA", "ATRIBUTO_OUTRA_VARIANTE", "ATRIBUTO_PARAMETRO", "ATRIBUTO_SO_ERGON",
                "REFERENCIA", "PROPORCAO", "ARREDONDAMENTO", "COMPENSACAO", "ATRIBUTO_SEM_CALCULO", "NAO_PROGRAMADA",
                "NAO_CALCULADA", "SEM_FICHA_COM_CADASTRO", "AUSENTE_CONSIST", "ATRIBUTO_OK", "RAIZ"]
@@ -636,6 +637,9 @@ def processar(projeto_id, mesano, ao_progredir=None):
     prio_ev = _prioridades_evento(projeto_id) if usa_regras else {}
     setores = _setores(projeto_id) if usa_regras else regras_proc.IndiceSetores()
     tipos_nat = ctx["tipos"] if ctx else {}
+    rej_idx = rejeicoes.carregar_indice(projeto_id) if usa_cad else rejeicoes.IndiceRejeicoes()      # 183ª: rejeições da migração
+    if ctx is not None:
+        ctx["rej_indice"] = rej_idx
     totais["cadastro"] = {k: int(v) for k, v in cargas_cad.items()} if (usa_cad or usa_pens) else None
     for i, k in enumerate(passos):
         filtro_c = (f"mod(numfunc, {BALDES}) = {k}" if k >= 0 else "numfunc IS NULL")
@@ -746,6 +750,10 @@ def processar(projeto_id, mesano, ao_progredir=None):
                     cad = {"matricula": p["matricula"], "vinculo_por_matricula": vinc_matric.get((p["matricula"] or "")[:13]),
                            "vinculo": None, "vantagens": [], "eventos": [], "cargo": None, "funcao": None,
                            "tem_evento": None, "situacao_cadastral": None, "sit_cod": None}
+            if cad is not None and rej_idx:
+                # pensionista: o NUMFUNC/NUMVINC é do instituidor — só a matrícula identifica a rejeição dele
+                mats = [m for m in (p["matricula"], (cad.get("vinculo") or {}).get("matricula"), (cad.get("pensionista") or {}).get("matricula")) if m]
+                cad["rejeicoes"] = rej_idx.da_pessoa(None if p["numpens"] else p["numfunc"], None if p["numpens"] else p["numvinc"], mats)
             reg = None
             if usa_regras and p["numfunc"] is not None and (cad or {}).get("vinculo"):
                 reg = regras_proc.contexto_regras(cad["vinculo"], ev_p, ev_a, mesano, tipos_nat, prio_ev, setores, ctx.get("cargos"))
@@ -908,8 +916,14 @@ def resumo(projeto_id, mesano):
                 f"FROM ff_pessoas p WHERE {base} AND presenca = 'so_consist' GROUP BY 1"):
             fora.append({**r, "rotulo": rot.get(r["codigo"], r["codigo"])})
         fora.sort(key=lambda x: ordem.get(x["codigo"], 99))
+    rej = {"disponivel": False}
+    if fora:
+        try:
+            rej = rejeicoes.resumo_fora_folha(projeto_id, mesano, _sql_motivo_fora("p"))
+        except db.DbError:
+            rej = {"disponivel": False}
     return {"pessoas": pessoas, "por_situacao": por_situacao, "por_causa": por_causa, "por_empresa": por_empresa, "cadastro": cad,
-            "por_regra": por_regra, "fora_folha": fora}
+            "por_regra": por_regra, "fora_folha": fora, "rejeicoes": rej}
 
 
 def ranking_rubricas(projeto_id, mesano, limite=40, situacao=None, causa=None, escopo="divergencias"):
@@ -977,7 +991,7 @@ def _sql_motivo_fora(a="p"):
 
 
 def listar_pessoas(projeto_id, mesano, q=None, empresa=None, presenca=None, situacao=None, chave=None,
-                   so_divergentes=True, ordem="soma", pagina=1, tamanho=50, causa=None, tem_atributo=None, situacao_cadastral=None, fora_motivo=None):
+                   so_divergentes=True, ordem="soma", pagina=1, tamanho=50, causa=None, tem_atributo=None, situacao_cadastral=None, fora_motivo=None, rejeicao=None, rejeicao_erro=None):
     mesano = normalizar_mesano(mesano)
     pid, md = db.q(projeto_id), db.q(mesano)
     novas = _tem_colunas_novas()
@@ -1007,7 +1021,15 @@ def listar_pessoas(projeto_id, mesano, q=None, empresa=None, presenca=None, situ
         w.append("EXISTS (SELECT 1 FROM ff_grupos g WHERE " + " AND ".join(sub) + ")")
     if fora_motivo and novas:
         presenca = "so_consist"
-        w.append(f"{_sql_motivo_fora('p')} = {db.q(fora_motivo)}")
+        if fora_motivo != "todos":
+            w.append(f"{_sql_motivo_fora('p')} = {db.q(fora_motivo)}")
+    cte_rej, join_rej = "", ""
+    if (rejeicao or rejeicao_erro) and rejeicoes.disponivel():
+        cond = rejeicoes.condicao_filtro(rejeicao, rejeicao_erro)
+        if cond:
+            cte_rej = "WITH " + rejeicoes.sql_flags(projeto_id, md) + " "
+            join_rej = "LEFT JOIN fl ON fl.pessoa_id = p.pessoa_id "
+            w.append(cond)
     if empresa:
         w.append(f"p.empresa = {db.q(empresa)}")
     if presenca:
@@ -1029,14 +1051,19 @@ def listar_pessoas(projeto_id, mesano, q=None, empresa=None, presenca=None, situ
     juncao = ("LEFT JOIN ff_cad_funcionarios f ON f.projeto_id = p.projeto_id AND f.numfunc = p.numfunc "
               "LEFT JOIN ff_cad_pensionistas pe ON pe.projeto_id = p.projeto_id AND pe.numfunc = p.numfunc "
               "AND pe.numvinc = p.numvinc AND pe.numpens = p.numpens AND p.numpens > 0" if novas else "")
-    total = db.fetch_one(f"SELECT count(*) AS n FROM ff_pessoas p {juncao} WHERE {onde}")["n"]
+    total = db.fetch_one(f"{cte_rej}SELECT count(*) AS n FROM ff_pessoas p {juncao} {join_rej}WHERE {onde}")["n"]
     pagina = max(1, int(pagina))
     tamanho = min(max(1, int(tamanho)), 200)
     extra = (", COALESCE(pe.nome, f.nome) AS nome, p.numpens, p.cargo, p.referencia, p.situacao_cadastral, p.tem_evento, " + _sql_motivo_fora("p") + " AS fora_motivo" if novas else "")
     itens = db.fetch_all(
-        "SELECT p.pessoa_id, p.numfunc, p.numvinc, p.matricula, p.empresa, p.cod_lotacao, p.presenca, p.qtd_grupos, "
+        cte_rej + "SELECT p.pessoa_id, p.numfunc, p.numvinc, p.matricula, p.empresa, p.cod_lotacao, p.presenca, p.qtd_grupos, "
         f"p.qtd_divergentes, p.prov_consist, p.desc_consist, p.prov_ergon, p.desc_ergon, p.soma_abs_dif, p.pensionistas{extra} "
-        f"FROM ff_pessoas p {juncao} WHERE {onde} ORDER BY {order_by} OFFSET {(pagina - 1) * tamanho} LIMIT {tamanho}")
+        f"FROM ff_pessoas p {juncao} {join_rej}WHERE {onde} ORDER BY {order_by} OFFSET {(pagina - 1) * tamanho} LIMIT {tamanho}")
+    if novas:
+        try:
+            rejeicoes.anexar_resumo(projeto_id, itens)          # coluna rej_resumo (só para os itens da página)
+        except db.DbError:
+            pass
     return {"total": total, "pagina": pagina, "tamanho": tamanho, "itens": itens}
 
 
@@ -1096,7 +1123,26 @@ def contracheque(projeto_id, mesano, pessoa_id):
     ) if any(g["rubricas"] for g in grupos) else []
     return {"pessoa": p, "grupos": grupos, "consist": linhas_c, "ergon": linhas_e,
             "outros_calculos_consist": outros, "iguais": iguais, "formulas": {f["rubrica"]: f for f in formulas},
-            "cadastro": _cadastro_servidor(projeto_id, mesano, p)}
+            "cadastro": _cadastro_servidor(projeto_id, mesano, p),
+            "rejeicoes": _rejeicoes_servidor(projeto_id, p)}
+
+
+def _rejeicoes_servidor(projeto_id, p):
+    """Rejeições da migração do servidor (consulta ao vivo): por NUMFUNC/NUMVINC (fase 3) e pela matrícula (fases 2 e 3)."""
+    try:
+        pid = db.q(projeto_id)
+        mats = [p.get("matricula")]
+        if p.get("numfunc") is not None:
+            v = db.fetch_one(f"SELECT matricula FROM ff_cad_vinculos WHERE projeto_id = {pid} AND numfunc = {int(p['numfunc'])} AND numvinc = {int(p['numvinc'] or 0)}")
+            mats.append((v or {}).get("matricula"))
+            if int(p.get("numpens") or 0):
+                pe = db.fetch_one("SELECT matricula FROM ff_cad_pensionistas "
+                                  f"WHERE projeto_id = {pid} AND numfunc = {int(p['numfunc'])} AND numvinc = {int(p['numvinc'] or 0)} AND numpens = {int(p['numpens'])}")
+                mats.append((pe or {}).get("matricula"))
+        pens = bool(int(p.get("numpens") or 0))
+        return rejeicoes.da_pessoa(projeto_id, None if pens else p.get("numfunc"), None if pens else p.get("numvinc"), [m for m in mats if m])
+    except db.DbError:
+        return {"disponivel": False, "itens": [], "cargas": []}
 
 
 def _cadastro_servidor(projeto_id, mesano, p):

@@ -393,6 +393,8 @@
   .ff-why-box ul{margin:4px 0 4px 18px;padding:0;} .ff-why-box li{margin:3px 0;}
   .ff-cod{font-family:'IBM Plex Mono',ui-monospace,monospace;color:var(--text-muted);}
   .ff-fonte{max-height:60vh;overflow:auto;background:var(--surface-2);border:1px solid var(--border);border-radius:8px;padding:10px;font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:11.5px;white-space:pre;}
+  .ff-rej{font-size:11px;color:var(--danger,#b42318);margin-top:2px;}
+  .ff-lnk{color:var(--accent,#2457d6);font-weight:600;text-decoration:underline;cursor:pointer;}
   .ff-chip{display:inline-block;font-size:11px;padding:2px 8px;border-radius:999px;background:var(--surface-2);border:1px solid var(--border);margin:2px 3px 2px 0;cursor:pointer;}
   .ff-chip:hover{border-color:var(--accent);}
   @media (max-width:760px){.ff-barra{grid-template-columns:1fr;gap:2px;}}
@@ -14276,7 +14278,7 @@ boot().catch(e=>{ console.error(e); toast("Falha ao carregar dados iniciais.", t
 // de cálculo) e envia o resto em lotes gzip de ~40 mil linhas.
 const FF = {
   mesano: "", competencias: [], estado: null, resumo: null, aba: "geral",
-  pagina: 1, tamanho: 50, chave: "", fora: "", foraRot: "", pessoaId: "", cc: null, carregando: false,
+  pagina: 1, tamanho: 50, chave: "", fora: "", foraRot: "", rej: "", rejErro: "", pessoaId: "", cc: null, carregando: false,
 };
 const FF_SIT_COR = {
   "NÃO DIVERGENTE": "ok", "RUBRICA SIGEP NÃO CALCULADA": "danger", "RUBRICA SIGEP NÃO PROGRAMADA": "danger",
@@ -14293,7 +14295,7 @@ const FF_CAUSA = {
   SEM_ATRIBUTO: "Servidor sem o atributo (vantagem)", ATRIBUTO_FORA_VIGENCIA: "Atributo fora da vigência",
   ATRIBUTO_OUTRA_VARIANTE: "Atributo em outra variante", ATRIBUTO_PARAMETRO: "Parâmetro do atributo diferente do Consist",
   ATRIBUTO_DUPLICADO: "Atributo duplicado no cadastro", ATRIBUTO_SO_ERGON: "Atributo só existe no Ergon", ATRIBUTO_SEM_CALCULO: "Atributo vigente, mas rubrica não calculada",
-  ATRIBUTO_OK: "Atributo conferido (causa na fórmula)", SEM_EVENTO_CARGO: "Sem evento de cargo vigente",
+  REJEICAO_MIGRACAO: "Rejeitado na migração", ATRIBUTO_OK: "Atributo conferido (causa na fórmula)", SEM_EVENTO_CARGO: "Sem evento de cargo vigente",
   SEM_PROVIMENTO: "Sem provimento (cargo)", SEM_DESIGNACAO: "Sem designação (função)", VINCULO_DESLIGADO: "Vínculo desligado",
   APOSENTADO_SEM_FICHA: "Aposentado sem ficha no Ergon", NAO_MIGRADO: "Vínculo/pensionista não migrado",
   SEM_FICHA_COM_CADASTRO: "Cadastrado, mas sem ficha calculada", PENSIONISTA_SEM_FICHA: "Pensionista sem ficha calculada",
@@ -14429,6 +14431,7 @@ function ffRenderGeral(){
       </div>
     </div>
     ${ffCardForaFolha(r)}
+    ${ffCardRejeicoes(r)}
     ${ffCardRegras(r)}
     ${ffCardCadastro(r)}
     <div class="card"><h3>Por empresa (legado)</h3><div class="table-wrap"><table class="ff-tab">
@@ -14438,16 +14441,16 @@ function ffRenderGeral(){
 }
 
 async function ffExportarForaFolha(){
-  const base = {fora_motivo:FF.fora, so_divergentes:"0", ordem:"matricula", tamanho:200, q:$("ff-s-q").value.trim(), empresa:$("ff-s-empresa").value};
+  const base = {fora_motivo:FF.fora, rejeicao:FF.rej, rejeicao_erro:FF.rejErro, so_divergentes:"0", ordem:"matricula", tamanho:200, q:$("ff-s-q").value.trim(), empresa:$("ff-s-empresa").value};
   Object.keys(base).forEach(k=>{ if(base[k]==="") delete base[k]; });
   const linhas = []; let pagina = 1, total = 0;
   try{
     do{ const r = await api(`/folha-fichas/pessoas?${ffQS({...base, pagina})}`); total = r.total; linhas.push(...r.itens); pagina++; if(!r.itens.length) break; }while(linhas.length<total);
   }catch(e){ toast("Falha ao exportar: "+(e.message||e), true); return; }
   const c = v=>`"${String(v==null?"":v).replace(/"/g,'""')}"`;
-  const cab = ["Motivo","NUMFUNC","NUMVINC","NUMPENS","Matrícula Consist","Nome","Empresa Consist","Situação cadastral","Cargo","Líquido Consist"];
+  const cab = ["Motivo","NUMFUNC","NUMVINC","NUMPENS","Matrícula Consist","Nome","Empresa Consist","Situação cadastral","Cargo","Líquido Consist","Rejeição da migração"];
   const csv = "\ufeff" + [cab.map(c).join(";")].concat(linhas.map(p=>[FF.foraRot,p.numfunc,p.numvinc,p.numpens||"",p.matricula,p.nome,p.empresa,p.situacao_cadastral||"",p.cargo||"",
-    (Number(p.prov_consist)-Number(p.desc_consist)).toFixed(2).replace(".",",")].map(c).join(";"))).join("\r\n");
+    (Number(p.prov_consist)-Number(p.desc_consist)).toFixed(2).replace(".",","),p.rej_resumo||""].map(c).join(";"))).join("\r\n");
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], {type:"text/csv;charset=utf-8"}));
   a.download = `fora_da_folha_${FF.mesano.slice(0,7)}_${FF.fora}.csv`; document.body.appendChild(a); a.click(); a.remove();
   toast(`${ffI(linhas.length)} servidores exportados.`);
@@ -14460,6 +14463,28 @@ function ffCardForaFolha(r){
     <div class="view-sub" style="margin-top:-6px;">Têm ficha no Consist e nenhuma ficha no Ergon nesta competência. Clique num motivo para ver a relação (NUMFUNC, matrícula, nome) e exportar.</div>
     ${itens.map(x=>`<div class="ff-barra" style="grid-template-columns:1fr auto auto;cursor:pointer;" data-fffora="${esc(x.codigo)}" data-fforarot="${esc(x.rotulo)}"><div>${esc(x.rotulo)}</div><div class="ff-num">${ffI(x.pessoas)}</div><div class="ff-num muted" title="Líquido do Consist (proventos − descontos)">${ffN(x.liquido)}</div></div>`).join("")}
   </div>`;
+}
+const FF_REJ_ROT = {vinculo:"vínculo rejeitado", evento:"evento de cargo rejeitado", nenhuma:"sem rejeição registrada", qualquer:"qualquer rejeição"};
+// Cruzamento "fora da folha" x rejeições da migração: cada célula abre a relação de servidores.
+function ffCardRejeicoes(r){
+  const rj = r.rejeicoes || {};
+  if(!rj.disponivel || !(r.fora_folha||[]).length) return "";
+  const cargas = rj.cargas || [];
+  if(!cargas.length) return `<div class="card"><h3>Fora da folha × rejeições da migração</h3><div class="muted">Nenhuma planilha de rejeitados carregada. Em <b>Migração de Dados › Rejeições</b> carregue as planilhas LISTA_P_REJ_DP_* (fase 2, liga pela matrícula) e LISTA_P_REJ_ERG_* (fase 3, liga por NUMFUNC/NUMVINC) — vínculos e eventos — para ver aqui o erro que impediu cada servidor de entrar na folha.</div></div>`;
+  const mot = {}; (rj.por_motivo||[]).forEach(x=>{ (mot[x.motivo] = mot[x.motivo]||{vinculo:0,evento:0,nenhuma:0})[x.categoria] = Number(x.pessoas); });
+  const tot = {vinculo:0,evento:0,nenhuma:0}; (rj.por_categoria||[]).forEach(x=>{ tot[x.categoria] = Number(x.pessoas); });
+  const cel = (motivo, rot, cat, n)=> Number(n) ? `<td class="ff-num"><a href="#" class="ff-lnk" data-fffora="${esc(motivo)}" data-fforarot="${esc(rot)}" data-ffrej="${cat}">${ffI(n)}</a></td>` : `<td class="ff-num muted">0</td>`;
+  const linhas = (r.fora_folha||[]).map(x=>{ const m = mot[x.codigo]||{vinculo:0,evento:0,nenhuma:0};
+    return `<tr><td>${esc(x.rotulo)}</td>${cel(x.codigo,x.rotulo,"vinculo",m.vinculo)}${cel(x.codigo,x.rotulo,"evento",m.evento)}${cel(x.codigo,x.rotulo,"nenhuma",m.nenhuma)}</tr>`; }).join("");
+  const erros = (rj.por_erro||[]).slice(0,10).map(e=>`<div class="ff-barra" style="grid-template-columns:110px 1fr auto;cursor:pointer;" data-fffora="todos" data-fforarot="Todos os motivos" data-ffrej="qualquer" data-ffrejerro="${esc(e.tipo_erro_chave)}" title="${esc(e.descricao||"")}">
+      <div class="muted">${e.fase==="fase3_carga_final"?"Fase 3":"Fase 2"} · ${e.escopo==="vinculo"?"vínculo":"evento"}</div><div><b class="ff-cod">${esc(e.tipo_erro_chave)}</b> <span class="muted">${esc((e.descricao||"").slice(0,110))}</span></div><div class="ff-num">${ffI(e.pessoas)}</div></div>`).join("");
+  const arqs = cargas.map(c=>`${c.fase==="fase3_carga_final"?"Fase 3":"Fase 2"} ${/VINC/i.test(c.nome_arquivo||"")||/VINCULO/i.test(c.item||"")?"vínculos":"eventos"} (ciclo ${c.numero_ciclo}: ${ffI(c.total_linhas)} linhas)`).join(" · ");
+  return `<div class="card"><h3>Fora da folha × rejeições da migração</h3>
+    <div class="view-sub" style="margin-top:-6px;">Cada servidor sem ficha no Ergon é procurado nas planilhas de rejeitados: fase 2 pela <b>matrícula</b>, fase 3 por <b>NUMFUNC/NUMVINC</b>. Clique num número para ver a relação com o erro de cada um. “Sem rejeição registrada” = o servidor nem foi rejeitado: não entrou na seleção da carga (ou a planilha ainda não foi carregada).</div>
+    <div class="table-wrap"><table class="ff-tab"><thead><tr><th>Motivo (cadastro do Ergon)</th><th class="ff-num">Vínculo rejeitado</th><th class="ff-num">Evento rejeitado</th><th class="ff-num">Sem rejeição registrada</th></tr></thead><tbody>${linhas}
+      <tr><td><b>Total fora da folha</b></td>${cel("todos","Todos os motivos","vinculo",tot.vinculo)}${cel("todos","Todos os motivos","evento",tot.evento)}${cel("todos","Todos os motivos","nenhuma",tot.nenhuma)}</tr></tbody></table></div>
+    ${erros?`<div class="muted" style="margin:10px 0 4px;">Erros que mais barraram servidores fora da folha</div>${erros}`:""}
+    <div class="muted" style="margin-top:8px;font-size:12px;">Planilhas consideradas: ${esc(arqs)}</div></div>`;
 }
 function ffCardRegras(r){
   const itens = r.por_regra || [];
@@ -14489,7 +14514,7 @@ function ffCardCadastro(r){
 async function ffCarregarServidores(){
   const q = {q:$("ff-s-q").value.trim(), empresa:$("ff-s-empresa").value, presenca:$("ff-s-presenca").value,
     situacao:$("ff-s-situacao").value, causa:$("ff-s-causa").value, tem_atributo:$("ff-s-atributo").value,
-    situacao_cadastral:$("ff-s-sitcad").value, fora_motivo:FF.fora, ordem:$("ff-s-ordem").value, so_divergentes:$("ff-s-so-div").checked?"1":"0",
+    situacao_cadastral:$("ff-s-sitcad").value, fora_motivo:FF.fora, rejeicao:FF.rej, rejeicao_erro:FF.rejErro, ordem:$("ff-s-ordem").value, so_divergentes:$("ff-s-so-div").checked?"1":"0",
     chave:FF.chave, pagina:FF.pagina, tamanho:FF.tamanho};
   Object.keys(q).forEach(k=>{ if(q[k]===""||q[k]==null) delete q[k]; });
   const meu = FF._seqServ = (FF._seqServ||0) + 1;   // respostas fora de ordem (filtros trocados rápido) são descartadas
@@ -14500,7 +14525,7 @@ async function ffCarregarServidores(){
     <tr class="ff-click" data-ffpessoa="${esc(p.pessoa_id)}">
       <td class="ff-cod">${esc(p.matricula||"—")}</td><td>${esc(p.nome||"—")}${p.numpens?` <span class="muted">(pensionista)</span>`:""}</td>
       <td class="ff-cod">${p.numfunc!=null?p.numfunc+"/"+(p.numvinc??"")+(p.numpens?"/"+p.numpens:""):"—"}</td><td>${esc(p.empresa||"—")}</td>
-      <td class="muted" title="${esc(p.situacao_cadastral||"")}">${esc(p.cargo||"—")}${p.referencia?` · ${esc(p.referencia)}`:""}${p.presenca==="so_consist"&&p.situacao_cadastral?`<div>${esc(p.situacao_cadastral)}</div>`:""}</td>
+      <td class="muted" title="${esc(p.situacao_cadastral||"")}">${esc(p.cargo||"—")}${p.referencia?` · ${esc(p.referencia)}`:""}${p.presenca==="so_consist"&&p.situacao_cadastral?`<div>${esc(p.situacao_cadastral)}</div>`:""}${p.rej_resumo?`<div class="ff-rej" title="Rejeição registrada na migração (Rejeições da Migração)">⛔ ${esc(p.rej_resumo)}</div>`:""}</td>
       <td>${pres[p.presenca]||p.presenca}</td>
       <td class="ff-num">${ffN(p.prov_consist)} × ${ffN(p.prov_ergon)}</td><td class="ff-num">${ffN(p.desc_consist)} × ${ffN(p.desc_ergon)}</td>
       <td>${ffDif((p.prov_consist-p.desc_consist)-(p.prov_ergon-p.desc_ergon))}</td>
@@ -14510,7 +14535,7 @@ async function ffCarregarServidores(){
   $("ff-s-pag").textContent = r.total ? `${ffI((r.pagina-1)*r.tamanho+1)}–${ffI(ate)} de ${ffI(r.total)}` : "0 resultados";
   $("ff-s-ant").disabled = r.pagina<=1; $("ff-s-prox").disabled = ate>=r.total;
   $("ff-s-chave-chip").innerHTML = (FF.chave ? `<span class="ff-chip" data-ffchip="chave" title="Remover filtro">Rubrica ${esc(FF.chave.replace(/^R:/,""))} ✕</span>` : "")
-    + (FF.fora ? `<span class="ff-chip" data-ffchip="fora" title="Remover filtro">Fora da folha: ${esc(FF.foraRot)} ✕</span> <button class="btn ghost small" data-ffchip="csv" title="Baixar a relação completa (todas as páginas) em CSV">⬇ CSV</button>` : "");
+    + (FF.fora ? `<span class="ff-chip" data-ffchip="fora" title="Remover filtro">Fora da folha: ${esc(FF.foraRot)}${FF.rej?` · Rejeição: ${esc(FF_REJ_ROT[FF.rej]||FF.rej)}`:""}${FF.rejErro?` · ${esc(FF.rejErro)}`:""} ✕</span> <button class="btn ghost small" data-ffchip="csv" title="Baixar a relação completa (todas as páginas) em CSV">⬇ CSV</button>` : "");
 }
 
 // ---------------------------------------------------------------- padrões / cobertura
@@ -14597,6 +14622,7 @@ function ffRenderCc(){
         ${Number(d.outros_calculos_consist.n)?`<div class="muted">+ ${ffI(d.outros_calculos_consist.n)} linha(s) de outros cálculos (13º/férias etc.) fora desta comparação</div>`:""}
       </div>
     </div>
+    ${ffRejeicoesCc(d)}
     ${ffCadastroCc(d)}
     <div class="ff-cc-wrap"><table class="ff-cc">
       <thead><tr><th colspan="4" class="ff-lado-c">CONSIST (legado)</th><th class="ff-mid" style="text-align:center;">Comparação</th><th colspan="4" class="ff-lado-e">ERGON</th></tr>
@@ -14803,6 +14829,20 @@ async function ffProcessar(mesano){
 // ---------------------------------------------------------------- cadastro do Ergon (181ª rodada)
 // Cartão do cadastro no contracheque: quem é, vínculo, cargo/referência, e as tabelas de eventos e vantagens
 // com a vigência avaliada NA COMPETÊNCIA (é o que explica "rubrica não calculada").
+// Rejeições da migração do servidor (fase 2 pela matrícula, fase 3 por NUMFUNC/NUMVINC) — o erro que o Ergon devolveu.
+function ffRejeicoesCc(d){
+  const rj = d.rejeicoes; if(!rj || !rj.disponivel) return "";
+  const itens = rj.itens || [];
+  if(!itens.length) return (rj.cargas||[]).length ? `<div class="muted" style="margin:8px 2px;">⛔ Nenhuma rejeição da migração encontrada para este servidor (matrícula ${esc(d.pessoa.matricula||"—")}${d.pessoa.numfunc!=null?` · NUMFUNC/NUMVINC ${d.pessoa.numfunc}/${d.pessoa.numvinc??""}`:""}) nas planilhas carregadas.</div>` : "";
+  const fase = f => f==="fase3_carga_final" ? pill("Fase 3 · carga final","danger") : pill("Fase 2 · de-para","warn");
+  return `<details class="card ff-cad-card" style="padding:10px 16px;margin-top:8px;" open>
+    <summary>⛔ Rejeições da migração <span class="muted">(${ffI(itens.length)})</span></summary>
+    <div class="table-wrap"><table class="ff-tab"><thead><tr><th>Fase</th><th>Onde</th><th>Ciclo</th><th>Ligado por</th><th>Erro</th><th>Evento / cargo</th><th>Ação sugerida</th></tr></thead>
+    <tbody>${itens.map(x=>`<tr><td>${fase(x.fase)}</td><td>${x.escopo==="vinculo"?"Vínculo":"Evento de cargo"}</td><td class="ff-num">${x.numero_ciclo??"—"}</td><td class="muted">${esc(x.ligacao)}</td>
+      <td><b class="ff-cod">${esc(x.tipo_erro_chave)}</b><div>${esc((x.msg_erro||"").replace(/^Erro:\s*/,""))}</div></td>
+      <td class="muted">${[x.tipoevento, x.dtini&&("início "+x.dtini), x.cargo&&("cargo "+x.cargo), x.funcao&&("função "+x.funcao), x.referencia&&("ref. "+x.referencia), x.setor&&("setor "+x.setor), x.jornada].filter(Boolean).map(esc).join(" · ")||"—"}</td>
+      <td class="muted">${esc(x.acao_sugerida||"")}</td></tr>`).join("")}</tbody></table></div></details>`;
+}
 function ffCadastroCc(d){
   const cd = d.cadastro, p = d.pessoa;
   if(!cd) return `<div class="muted" style="margin:8px 2px;">Sem cadastro do Ergon para este servidor${p.numfunc==null?" (ficha do Consist sem NUMFUNC e matrícula fora de Vínculos/Pensionistas — vínculo ainda não migrado)":" — carregue Funcionários, Vínculos, Eventos e Vantagens e reprocesse a competência"}.</div>`;
@@ -14939,10 +14979,11 @@ function wireFolhaFichas(){
   $("ff-p-geral").addEventListener("click", e=>{
     const s=e.target.closest("[data-ffsit]"), c=e.target.closest("[data-ffcausa]"), m=e.target.closest("[data-ffemp]");
     const sc=e.target.closest("[data-ffsitcad]"), at=e.target.closest("[data-ffatr]"), fo=e.target.closest("[data-fffora]");
-    if(!fo && (sc||at||s||m)){ FF.fora=""; FF.foraRot=""; }
-    if(fo){ FF.fora=fo.dataset.fffora; FF.foraRot=fo.dataset.fforarot; FF.aba="servidores"; FF.pagina=1; FF.chave="";
+    if(fo) e.preventDefault();
+    if(!fo && (sc||at||s||m)){ FF.fora=""; FF.foraRot=""; FF.rej=""; FF.rejErro=""; }
+    if(fo){ FF.fora=fo.dataset.fffora; FF.foraRot=fo.dataset.fforarot; FF.rej=fo.dataset.ffrej||""; FF.rejErro=fo.dataset.ffrejerro||""; FF.aba="servidores"; FF.pagina=1; FF.chave="";
       ffRenderAba().then(()=>{ $("ff-s-presenca").value="so_consist"; $("ff-s-sitcad").value=""; $("ff-s-situacao").value=""; $("ff-s-causa").value=""; $("ff-s-atributo").value=""; $("ff-s-so-div").checked=false; ffCarregarServidores(); }); }
-    else if(sc){ FF.fora=""; FF.foraRot=""; FF.aba="servidores"; FF.pagina=1; FF.chave=""; ffRenderAba().then(()=>{ $("ff-s-sitcad").value=sc.dataset.ffsitcad; $("ff-s-so-div").checked=false; ffCarregarServidores(); }); }
+    else if(sc){ FF.fora=""; FF.foraRot=""; FF.rej=""; FF.rejErro=""; FF.aba="servidores"; FF.pagina=1; FF.chave=""; ffRenderAba().then(()=>{ $("ff-s-sitcad").value=sc.dataset.ffsitcad; $("ff-s-so-div").checked=false; ffCarregarServidores(); }); }
     else if(at){ FF.aba="servidores"; FF.pagina=1; FF.chave=""; ffRenderAba().then(()=>{ $("ff-s-atributo").value=at.dataset.ffatr; $("ff-s-so-div").checked=true; ffCarregarServidores(); }); }
     else if(s){ const sit=s.dataset.ffsit; if(sit==="NÃO DIVERGENTE") return; FF.aba="servidores"; FF.pagina=1; FF.chave=""; ffRenderAba().then(()=>{ $("ff-s-situacao").value=sit; ffCarregarServidores(); }); }
     else if(c){ FF.aba="padroes"; ffRenderAba().then(()=>{ $("ff-r-causa").value = c.dataset.ffcausa==="SEM_DIAGNOSTICO"?"":c.dataset.ffcausa; ffCarregarPadroes(); }); }
@@ -14955,12 +14996,12 @@ function wireFolhaFichas(){
   $("ff-s-prox").addEventListener("click", ()=>{ FF.pagina++; ffCarregarServidores(); });
   $("ff-s-chave-chip").addEventListener("click", e=>{ const c=e.target.closest("[data-ffchip]"); if(!c) return;
     if(c.dataset.ffchip==="csv"){ ffExportarForaFolha(); return; }
-    if(c.dataset.ffchip==="fora"){ FF.fora=""; FF.foraRot=""; } else FF.chave="";
+    if(c.dataset.ffchip==="fora"){ FF.fora=""; FF.foraRot=""; FF.rej=""; FF.rejErro=""; } else FF.chave="";
     FF.pagina=1; ffCarregarServidores(); });
   $("ff-s-tbody").addEventListener("click", e=>{ const r=e.target.closest("[data-ffpessoa]"); if(r) ffAbrirContracheque(r.dataset.ffpessoa); });
   // padrões / cobertura -> servidores filtrados
   const irServidores = e=>{ const r=e.target.closest("[data-ffchave]"); if(!r) return;
-    FF.fora=""; FF.foraRot=""; FF.chave=r.dataset.ffchave; FF.pagina=1; FF.aba="servidores"; ffRenderAba().then(()=>{ $("ff-s-situacao").value = [...$("ff-s-situacao").options].some(o=>o.value===r.dataset.ffsit2)?r.dataset.ffsit2:""; $("ff-s-so-div").checked = FF_DIVERGENCIAS.includes(r.dataset.ffsit2); ffCarregarServidores(); }); };
+    FF.fora=""; FF.foraRot=""; FF.rej=""; FF.rejErro=""; FF.chave=r.dataset.ffchave; FF.pagina=1; FF.aba="servidores"; ffRenderAba().then(()=>{ $("ff-s-situacao").value = [...$("ff-s-situacao").options].some(o=>o.value===r.dataset.ffsit2)?r.dataset.ffsit2:""; $("ff-s-so-div").checked = FF_DIVERGENCIAS.includes(r.dataset.ffsit2); ffCarregarServidores(); }); };
   $("ff-r-tbody").addEventListener("click", irServidores); $("ff-c-tbody").addEventListener("click", irServidores);
   $("ff-r-situacao").addEventListener("change", ffCarregarPadroes); $("ff-r-causa").addEventListener("change", ffCarregarPadroes);
   // contracheque
