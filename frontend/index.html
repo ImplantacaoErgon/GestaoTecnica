@@ -394,6 +394,27 @@
   .ff-cod{font-family:'IBM Plex Mono',ui-monospace,monospace;color:var(--text-muted);}
   .ff-fonte{max-height:60vh;overflow:auto;background:var(--surface-2);border:1px solid var(--border);border-radius:8px;padding:10px;font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:11.5px;white-space:pre;}
   .ff-rej{font-size:11px;color:var(--danger,#b42318);margin-top:2px;}
+
+  /* ---- 185ª rodada: análise das rejeições por item + de-para (Migração › Rejeições) ---- */
+  .mrj-st{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600;white-space:nowrap;}
+  .mrj-st.danger{background:var(--danger-soft);color:var(--danger);}
+  .mrj-st.warn{background:var(--warn-soft);color:var(--warn);}
+  .mrj-st.ok{background:var(--ok-soft);color:var(--ok);}
+  .mrj-st.info{background:var(--accent-soft);color:var(--accent-strong);}
+  .mrj-st.faint{background:var(--surface-2);color:var(--text-faint);}
+  .mrj-leitura{margin:0 0 14px;padding:12px 14px;border:1px solid var(--border);border-left:4px solid var(--accent);border-radius:10px;background:var(--surface-2);font-size:13px;line-height:1.5;}
+  .mrj-leitura p{margin:0 0 6px;} .mrj-leitura p:last-child{margin:0;}
+  .mrj-funil{display:flex;height:22px;border-radius:6px;overflow:hidden;margin:6px 0 4px;background:var(--surface-2);}
+  .mrj-funil div{height:100%;min-width:2px;border-right:2px solid var(--surface);}
+  .mrj-funil div:last-child{border-right:0;}
+  .mrj-leg{display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:var(--text-soft,var(--text-faint));margin-bottom:14px;}
+  .mrj-leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px;}
+  .mrj-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px;}
+  .mrj-tabs button.on{background:var(--accent);color:#fff;border-color:var(--accent);}
+  .mrj-sum{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px;}
+  .mrj-sum button{border:1px solid var(--border);background:var(--surface);border-radius:999px;padding:3px 10px;font-size:12px;cursor:pointer;color:var(--text);}
+  .mrj-sum button.on{border-color:var(--accent);background:var(--accent-soft);}
+  .mrj-det{font-size:12px;color:var(--text-faint);max-width:520px;}
   .ff-lnk{color:var(--accent,#2457d6);font-weight:600;text-decoration:underline;cursor:pointer;}
   .ff-chip{display:inline-block;font-size:11px;padding:2px 8px;border-radius:999px;background:var(--surface-2);border:1px solid var(--border);margin:2px 3px 2px 0;cursor:pointer;}
   .ff-chip:hover{border-color:var(--accent);}
@@ -1599,6 +1620,39 @@
         </div>
         <div class="muted" style="font-size:12px;margin-top:8px;">Reimportar o mesmo ciclo + mesma fase SUBSTITUI a carga anterior (não duplica). O nome do arquivo escolhido pré-seleciona a fase automaticamente (LISTA_P_REJ_DP_* = Fase 2, LISTA_P_REJ_ERG_* = Fase 3).</div>
       </div>
+    </div>
+
+    <!-- 185ª rodada: de-para da migração (cargo / função / referência) -->
+    <div class="card" id="mrj-depara-card" style="margin-bottom:14px;">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;">
+        <h3 style="margin:0 0 4px;font-size:15px;">De-para da migração</h3>
+        <span class="muted" style="font-size:12px;">Usado pela análise abaixo para dizer se cada cargo, função ou referência rejeitada existe no de-para.</span>
+      </div>
+      <div class="ff-slots" id="mrj-depara-slots"></div>
+      <div class="filters" style="margin-bottom:0;">
+        <div class="field" style="margin:0;flex:1;min-width:240px;"><label>Planilha de de-para (.xlsx com as 3 abas, ou .csv de uma aba)</label><input id="mrj-depara-file" type="file" accept=".xlsx,.xlsm,.csv"></div>
+        <div class="field" style="margin:0;"><label>Aba (só para .csv)</label>
+          <select id="mrj-depara-aba"><option value="">—</option><option value="referencia">Referência salarial</option><option value="cargo">Transformação de cargo</option><option value="funcao">Funções</option></select>
+        </div>
+        <button class="btn small" id="mrj-depara-btn" style="align-self:flex-end;">⬆ Carregar de-para</button>
+        <button class="btn small secondary" id="mrj-depara-drive" style="align-self:flex-end;" title="Abre o Google Drive para escolher a planilha de de-para">☁ Google Drive</button>
+      </div>
+      <div class="muted" style="font-size:12px;margin-top:8px;">Cada aba carregada SUBSTITUI a anterior; abas que não vierem no arquivo ficam como estavam. No Google Drive, escolha o arquivo "De-Para referência salarial transformação de cargos funções" (o Google só libera para o sistema o arquivo que você selecionar).</div>
+    </div>
+
+    <!-- 185ª rodada: análise por item de migração (Fase 2 + Fase 3) -->
+    <div class="card" id="mrj-an-card" hidden style="margin-bottom:14px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+        <h3 style="margin:0;font-size:15px;">Análise do item — Fase 2 + Fase 3</h3>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <label class="muted" style="font-size:12px;">Ciclo</label>
+          <select id="mrj-an-ciclo"></select>
+          <button class="btn small secondary" id="mrj-an-refresh" title="Refazer a análise (por exemplo, depois de carregar o de-para)">↻ Analisar</button>
+          <button class="btn small" id="mrj-an-xlsx" title="Baixa tudo o que falta ou precisa ajustar no de-para">⬇ Pendências (XLSX)</button>
+        </div>
+      </div>
+      <div class="muted" id="mrj-an-vazio" hidden>Este item ainda não tem planilhas de rejeição carregadas.</div>
+      <div id="mrj-an-body"></div>
     </div>
 
     <div id="mrj-historico-wrap" hidden>
@@ -8048,6 +8102,8 @@ function renderMigracaoRejeicoesPane(){
   if(selAtual && ITENS_MIGRACAO.some(i=>i.id===selAtual)) $("mrj-item").value = selAtual;
 
   mrjCarregarHistorico();
+  mrjDeparaCarregar();
+  mrjAnaliseCarregar();
 }
 
 async function mrjCarregarHistorico(){
@@ -8185,6 +8241,7 @@ async function mrjImportar(){
     input.value = "";
     toast(`Carga importada: ${carga.total_linhas} linha(s) rejeitada(s).`);
     await mrjCarregarHistorico();
+    mrjAnaliseCarregar(numeroCiclo);
     mrjAbrirAnalise(carga.id);
   }catch(e){
     // api() já mostra toast com o erro específico (ex: coluna MSG_ERRO
@@ -8194,8 +8251,228 @@ async function mrjImportar(){
   }
 }
 
+// ---- 185ª rodada: análise por item (Fase 2 + Fase 3) e carga do de-para ------------------------------------
+// Backend: app/migracao_rejeicoes_analise.py (análise) e app/migracao_depara.py (de-para, migração 054).
+let MRJ_AN = null;            // última análise carregada
+let MRJ_AN_ITENS = [];        // itens do projeto com rejeições carregadas (e seus ciclos)
+let MRJ_AN_TAB = "f2cargo";   // aba (sub-visão) aberta
+let MRJ_AN_STATUS = "";       // filtro de situação dentro da sub-visão
+let MRJ_DEPARA = [];          // status das 3 abas do de-para
+
+const MRJ_ST_COR = {
+  ausente:"danger", cargo_fora:"danger", outra_empresa:"warn", nao_criado:"warn", nao_prevista:"warn",
+  no_depara_fora_limite:"info", presente:"ok", sem_depara:"faint", info:"faint",
+};
+const mrjN = v => Number(v||0).toLocaleString("pt-BR");
+function mrjSt(status, rotulo){ return `<span class="mrj-st ${MRJ_ST_COR[status]||"faint"}">${esc(rotulo||status)}</span>`; }
+
+// ---------- de-para
+async function mrjDeparaCarregar(){
+  try{ MRJ_DEPARA = await api(`/migracao-depara?projeto_id=${encodeURIComponent(PROJETO.id)}`); }
+  catch(e){ MRJ_DEPARA = []; }
+  $("mrj-depara-slots").innerHTML = MRJ_DEPARA.map(a => `
+    <div class="ff-slot ${a.carregada?"ff-slot-ok":""}">
+      <div class="ff-slot-t">${esc(a.rotulo)}</div>
+      ${a.carregada
+        ? `<div class="muted" style="font-size:12px;">${mrjN(a.total_linhas)} linha(s)${a.total_nao_criado?` · ${mrjN(a.total_nao_criado)} "NÃO CRIADO"`:""}<br>${esc(a.nome_arquivo||"—")}<br>${fmtDateTime(a.criado_em)}${a.iniciado_por_nome?` · ${esc(a.iniciado_por_nome)}`:""}</div>
+           <button class="btn ghost small" onclick="mrjDeparaExcluir(${attrArgs(a.aba)})" title="Remover esta aba do de-para">🗑 Remover</button>`
+        : `<div class="muted" style="font-size:12px;">Ainda não carregada.</div>`}
+    </div>`).join("");
+}
+
+async function mrjDeparaExcluir(aba){
+  if(!confirm("Remover esta aba do de-para? A análise passará a mostrar \"de-para não carregado\" para ela.")) return;
+  try{
+    await api(`/migracao-depara/${aba}?projeto_id=${encodeURIComponent(PROJETO.id)}`, {method:"DELETE"});
+    toast("Aba do de-para removida.");
+    await mrjDeparaCarregar(); mrjAnaliseCarregar();
+  }catch(e){}
+}
+
+async function mrjDeparaImportar(){
+  const file = $("mrj-depara-file").files[0];
+  if(!file){ toast("Selecione a planilha de de-para (.xlsx ou .csv).", true); return; }
+  const csv = /\.(csv|txt)$/i.test(file.name);
+  const aba = $("mrj-depara-aba").value;
+  if(csv && !aba){ toast("Para .csv, escolha de qual aba é o arquivo.", true); return; }
+  if(!confirm(`Carregar "${file.name}" como de-para da migração?\n\nCada aba reconhecida SUBSTITUI a carga anterior daquela aba.`)) return;
+  const btn = $("mrj-depara-btn");
+  btn.disabled = true; const t = btn.textContent; btn.textContent = "Carregando…";
+  try{
+    const fd = new FormData();
+    fd.append("projeto_id", PROJETO.id); fd.append("file", file);
+    if(csv) fd.append("aba", aba);
+    MRJ_DEPARA = await api("/migracao-depara/importar", {method:"POST", body: fd});
+    $("mrj-depara-file").value = "";
+    toast("De-para carregado.");
+    await mrjDeparaCarregar(); mrjAnaliseCarregar();
+  }catch(e){} finally{ btn.disabled = false; btn.textContent = t; }
+}
+
+async function mrjDeparaDrive(){
+  const btn = $("mrj-depara-drive"); const t = btn.textContent;
+  btn.disabled = true; btn.textContent = "Abrindo o Google Drive…";
+  try{
+    await _prepararGooglePicker();
+    const token = await _obterTokenGoogle();
+    const view = new google.picker.DocsView(google.picker.ViewId.DOCS)
+      .setIncludeFolders(true).setSelectFolderEnabled(false)
+      .setMimeTypes([
+        "text/csv", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "application/vnd.ms-excel.sheet.macroEnabled.12", "application/vnd.google-apps.spreadsheet",
+      ].join(","));
+    new google.picker.PickerBuilder()
+      .setOAuthToken(token).setDeveloperKey(GOOGLE_PICKER_API_KEY).setAppId(GOOGLE_PICKER_APP_ID)
+      .addView(view).setTitle("Selecione a planilha de de-para (cargos, funções e referências)")
+      .setCallback(data => { if(data.action === google.picker.Action.PICKED) mrjDeparaImportarDrive(data.docs[0], token); })
+      .build().setVisible(true);
+  }catch(e){
+    toast(e.message || "Não foi possível abrir o seletor do Google Drive.", true);
+  }finally{ btn.disabled = false; btn.textContent = t; }
+}
+
+async function mrjDeparaImportarDrive(doc, accessToken){
+  if(!confirm(`Carregar "${doc.name}" como de-para da migração?\n\nCada aba reconhecida SUBSTITUI a carga anterior daquela aba.`)) return;
+  const btn = $("mrj-depara-drive"); const t = btn.textContent;
+  btn.disabled = true; btn.textContent = "Baixando e carregando…";
+  try{
+    MRJ_DEPARA = await api("/migracao-depara/importar/picker", {method:"POST", body: JSON.stringify({
+      projeto_id: PROJETO.id, file_id: doc.id, mime_type: doc.mimeType, nome_arquivo: doc.name,
+      access_token: accessToken, resource_key: doc.resourceKey || null,
+      aba: $("mrj-depara-aba").value || null,
+    })});
+    toast("De-para carregado do Google Drive.");
+    await mrjDeparaCarregar(); mrjAnaliseCarregar();
+  }catch(e){} finally{ btn.disabled = false; btn.textContent = t; }
+}
+
+// ---------- análise
+async function mrjAnaliseCarregar(cicloEscolhido){
+  const itemId = $("mrj-item").value;
+  const card = $("mrj-an-card");
+  if(!itemId){ card.hidden = true; return; }
+  card.hidden = false;
+  try{ MRJ_AN_ITENS = await api(`/migracao-rejeicoes/analise/itens?projeto_id=${encodeURIComponent(PROJETO.id)}`); }
+  catch(e){ MRJ_AN_ITENS = []; }
+  const it = MRJ_AN_ITENS.find(x => x.id === itemId);
+  $("mrj-an-vazio").hidden = !!it;
+  $("mrj-an-body").innerHTML = "";
+  MRJ_AN = null;
+  $("mrj-an-ciclo").innerHTML = it ? it.ciclos.map(c => `<option value="${c.numero}">${c.numero}${c.fase2&&c.fase3?"":` (${c.fase2?"só Fase 2":"só Fase 3"})`}</option>`).join("") : "";
+  $("mrj-an-ciclo").disabled = $("mrj-an-refresh").disabled = $("mrj-an-xlsx").disabled = !it;
+  if(!it) return;
+  if(cicloEscolhido && it.ciclos.some(c => String(c.numero)===String(cicloEscolhido))) $("mrj-an-ciclo").value = cicloEscolhido;
+  $("mrj-an-body").innerHTML = `<div class="muted">Analisando…</div>`;
+  try{
+    const qs = new URLSearchParams({projeto_id: PROJETO.id, item_migracao_id: itemId, numero_ciclo: $("mrj-an-ciclo").value});
+    MRJ_AN = await api(`/migracao-rejeicoes/analise?${qs.toString()}`);
+  }catch(e){ $("mrj-an-body").innerHTML = ""; return; }
+  MRJ_AN_STATUS = "";
+  mrjAnRender();
+}
+
+function mrjAnBaixarXlsx(){
+  const itemId = $("mrj-item").value;
+  if(!itemId) return;
+  const qs = new URLSearchParams({projeto_id: PROJETO.id, item_migracao_id: itemId, numero_ciclo: $("mrj-an-ciclo").value});
+  window.location.href = `${API}/migracao-rejeicoes/analise/pendencias.xlsx?${qs.toString()}`;
+}
+
+function mrjAnTabela(cols, linhas, total){
+  if(!linhas.length) return `<div class="muted">Nada a listar.</div>`;
+  const aviso = total > linhas.length ? `<div class="muted" style="font-size:12px;margin-top:6px;">Mostrando as ${mrjN(linhas.length)} maiores de ${mrjN(total)} — o XLSX de pendências traz todas.</div>` : "";
+  return `<div class="table-wrap"><table><thead><tr>${cols.map(c=>`<th>${c.t}</th>`).join("")}</tr></thead><tbody>${
+    linhas.map(l => `<tr>${cols.map(c=>`<td${c.cls?` class="${c.cls}"`:""}>${c.f(l)}</td>`).join("")}</tr>`).join("")
+  }</tbody></table></div>${aviso}`;
+}
+
+function mrjAnResumoChips(resumo){
+  if(!resumo || !resumo.length) return "";
+  const todos = resumo.reduce((a,b)=>a+b.chaves,0);
+  return `<div class="mrj-sum">
+    <button class="${MRJ_AN_STATUS===""?"on":""}" onclick="mrjAnFiltrarStatus('')">Todas · ${mrjN(todos)}</button>
+    ${resumo.map(r=>`<button class="${MRJ_AN_STATUS===r.status?"on":""}" onclick="mrjAnFiltrarStatus(${attrArgs(r.status)})">${esc(r.rotulo)} · ${mrjN(r.chaves)} chave(s) · ${mrjN(r.linhas)} linha(s)</button>`).join("")}
+  </div>`;
+}
+function mrjAnFiltrarStatus(st){ MRJ_AN_STATUS = st; mrjAnRender(); }
+function mrjAnAbrirTab(t){ MRJ_AN_TAB = t; MRJ_AN_STATUS = ""; mrjAnRender(); }
+
+function mrjAnRender(){
+  const r = MRJ_AN; if(!r) return;
+  const f = r.fases, fu = r.funil;
+  const tot = Math.max(1, fu.servidores);
+  const pc = v => (100*v/tot).toFixed(2)+"%";
+  const leitura = `<div class="mrj-leitura">${r.leitura.map(t=>`<p>${esc(t)}</p>`).join("")}</div>`;
+  const kpis = `<div class="kpis">${[
+    {l:"Servidores afetados", v:mrjN(fu.servidores)},
+    {l:"Fase 2 · linhas", v:mrjN(f.fase2_depara.linhas), s:`${mrjN(f.fase2_depara.servidores)} servidor(es)`},
+    {l:"Fase 3 · linhas", v:mrjN(f.fase3_carga_final.linhas), s:`${mrjN(f.fase3_carga_final.servidores)} servidor(es)`},
+    {l:"Nas duas fases", v:mrjN(fu.ambas)},
+  ].map(k=>`<div class="kpi"><div class="label">${k.l}</div><div class="value">${k.v}</div>${k.s?`<div class="muted" style="font-size:12px;">${k.s}</div>`:""}</div>`).join("")}</div>`;
+  const funil = `<div class="mrj-funil" title="Servidores por fase de rejeição">
+      <div style="width:${pc(fu.so_fase2)};background:var(--accent);" title="Só Fase 2: ${mrjN(fu.so_fase2)}"></div>
+      <div style="width:${pc(fu.ambas)};background:var(--warn);" title="Nas duas fases: ${mrjN(fu.ambas)}"></div>
+      <div style="width:${pc(fu.so_fase3)};background:var(--danger);" title="Só Fase 3: ${mrjN(fu.so_fase3)}"></div>
+    </div>
+    <div class="mrj-leg"><span><i style="background:var(--accent)"></i>Só Fase 2 (De-Para): ${mrjN(fu.so_fase2)}</span><span><i style="background:var(--warn)"></i>Nas duas fases: ${mrjN(fu.ambas)}</span><span><i style="background:var(--danger)"></i>Só Fase 3 (Carga final): ${mrjN(fu.so_fase3)}</span></div>`;
+
+  const errTab = fase => mrjAnTabela([
+    {t:"Erro", f:e=>`<span class="mono">${esc(e.chave)}</span>`, cls:""},
+    {t:"Linhas", f:e=>mrjN(e.qtd), cls:"mono"}, {t:"%", f:e=>e.pct+"%", cls:"mono"}, {t:"Servidores", f:e=>mrjN(e.servidores), cls:"mono"},
+    {t:"O que é / o que fazer", f:e=>`<div class="mrj-det" title="${esc(e.exemplo||"")}">${esc(e.descricao||e.exemplo||"—")}${e.acao?`<div style="color:var(--text);margin-top:2px;">➜ ${esc(e.acao)}</div>`:""}</div>`},
+  ], r.erros[fase], r.erros[fase].length);
+  const erros = `<div>
+    <div style="min-width:0;"><h4 style="margin:0 0 6px;font-size:13px;">${esc(f.fase2_depara.rotulo)}${f.fase2_depara.carregada?"":' <span class="muted">(não carregada)</span>'}</h4>${f.fase2_depara.carregada?errTab("fase2_depara"):`<div class="muted">Planilha desta fase não carregada.</div>`}</div>
+    <div style="margin-top:14px;"><h4 style="margin:0 0 6px;font-size:13px;">${esc(f.fase3_carga_final.rotulo)}${f.fase3_carga_final.carregada?"":' <span class="muted">(não carregada)</span>'}</h4>${f.fase3_carga_final.carregada?errTab("fase3_carga_final"):`<div class="muted">Planilha desta fase não carregada.</div>`}</div>
+  </div>`;
+
+  const f2 = r.fase2, f3 = r.fase3;
+  const TABS = [
+    {k:"f2cargo", t:`Cargo (F2) · ${mrjN(f2.cargo.chaves)}`}, {k:"f2funcao", t:`Função (F2) · ${mrjN(f2.funcao.chaves)}`},
+    {k:"f2ref", t:`Referência (F2) · ${mrjN(f2.referencia.chaves)}`}, {k:"f2outros", t:`Jornada / Tipo de cargo (F2) · ${mrjN(f2.jornada.chaves + f2.tipo_cargo.chaves)}`},
+    {k:"f3ref", t:`Referência × cargo (F3) · ${mrjN(f3.referencias_total)}`}, {k:"f3jor", t:`Jornada × cargo (F3) · ${mrjN(f3.jornadas_total)}`},
+  ];
+  const filtra = arr => MRJ_AN_STATUS ? arr.filter(x => x.status===MRJ_AN_STATUS) : arr;
+  const colsSt = [{t:"Situação", f:x=>mrjSt(x.status,x.status_rotulo)}, {t:"Detalhe", f:x=>`<div class="mrj-det">${esc(x.detalhe||"")}</div>`}];
+  const num = [{t:"Linhas", f:x=>mrjN(x.linhas), cls:"mono"}, {t:"Servidores", f:x=>mrjN(x.servidores), cls:"mono"}];
+  let corpo = "";
+  const T = MRJ_AN_TAB;
+  if(T==="f2cargo" || T==="f2funcao"){
+    const b = T==="f2cargo" ? f2.cargo : f2.funcao;
+    corpo = `<div class="muted" style="font-size:12px;margin-bottom:6px;">${T==="f2cargo"?"Mensagem \"DE_PARA_CARGO não localizado\"":"Mensagem \"FUNCAO não localizada no DE-PARA-FUNCAO\""}: chave = empresa + código legado + tabela/REF.</div>${mrjAnResumoChips(b.resumo)}` +
+      mrjAnTabela([{t:"Empresa",f:x=>esc(x.emp),cls:"mono"},{t:T==="f2cargo"?"Cód. cargo":"Cód. função",f:x=>esc(x.cod),cls:"mono"},{t:"Tabela (REF)",f:x=>`<span class="mono">${esc(x.tabela)}</span>`},...num,...colsSt], filtra(b.itens), MRJ_AN_STATUS ? filtra(b.itens).length : b.itens_total);
+  }else if(T==="f2ref"){
+    const b = f2.referencia;
+    corpo = `<div class="muted" style="font-size:12px;margin-bottom:6px;">Mensagem "Não achou a Referencia na Regra de DE-PARA": chave = empresa do legado + tabela.</div>${mrjAnResumoChips(b.resumo)}` +
+      mrjAnTabela([{t:"Empresa",f:x=>esc(x.emp),cls:"mono"},{t:"Tabela (REF)",f:x=>`<span class="mono">${esc(x.tabela)}</span>`},...num,...colsSt], filtra(b.itens), MRJ_AN_STATUS ? filtra(b.itens).length : b.itens_total);
+  }else if(T==="f2outros"){
+    corpo = `<h4 style="margin:0 0 6px;font-size:13px;">Jornada não localizada na regra de de-para</h4>` +
+      mrjAnTabela([{t:"Jornada do legado",f:x=>`<span class="mono">${esc(x.jornada)}</span>`},...num], f2.jornada.itens, f2.jornada.itens_total) +
+      `<div class="muted" style="font-size:12px;margin:6px 0 14px;">A regra de jornada não está nas abas carregadas; o código do legado precisa entrar na regra de de-para de jornada.</div>
+       <h4 style="margin:0 0 6px;font-size:13px;">Tipo de cargo não identificado para o cargo do Ergon</h4>` +
+      mrjAnTabela([{t:"Cargo Ergon",f:x=>`<span class="mono">${esc(x.cargo_ergon)}</span>`},...num,{t:"Está como destino no de-para de cargos?",f:x=>x.no_depara===null?mrjSt("sem_depara","De-para não carregado"):x.no_depara?mrjSt("presente","Sim"):mrjSt("ausente","Não")}], f2.tipo_cargo.itens, f2.tipo_cargo.itens_total);
+  }else if(T==="f3ref"){
+    corpo = `<div class="muted" style="font-size:12px;margin-bottom:6px;">ERG-00101 / ERG-01209: referência fora dos limites permitidos pelo cargo. Cruzado com o de-para de cargos (cargo Ergon + REF ERGON).</div>${mrjAnResumoChips(f3.referencias_resumo)}` +
+      mrjAnTabela([{t:"Erro",f:x=>`<span class="mono">${esc(x.erro)}</span>`},{t:"Cargo Ergon",f:x=>esc(x.cargo),cls:"mono"},{t:"Referência",f:x=>`<span class="mono">${esc(x.referencia)}</span>`},...num,...colsSt], filtra(f3.referencias), MRJ_AN_STATUS ? filtra(f3.referencias).length : f3.referencias_total);
+  }else{
+    corpo = `<div class="muted" style="font-size:12px;margin-bottom:6px;">ERG-03923: jornada não cadastrada para o cargo no período. Cruzado com as jornadas que o de-para de cargos envia a cada cargo Ergon.</div>${mrjAnResumoChips(f3.jornadas_resumo)}` +
+      mrjAnTabela([{t:"Cargo Ergon",f:x=>esc(x.cargo),cls:"mono"},{t:"Jornada",f:x=>`<span class="mono">${esc(x.jornada)}</span>`},...num,...colsSt], filtra(f3.jornadas), MRJ_AN_STATUS ? filtra(f3.jornadas).length : f3.jornadas_total);
+  }
+  const semDepara = r.depara_status.filter(a=>!a.carregada).map(a=>a.rotulo);
+  const aviso = semDepara.length ? `<div class="mrj-leitura" style="border-left-color:var(--warn);">De-para não carregado: ${esc(semDepara.join(", "))}. Carregue a planilha no bloco "De-para da migração" acima e clique em ↻ Analisar para confrontar as chaves rejeitadas.</div>` : "";
+  $("mrj-an-body").innerHTML = leitura + aviso + kpis + funil +
+    `<h4 style="margin:6px 0;font-size:13px;">Erros por fase</h4>` + erros +
+    `<h4 style="margin:18px 0 6px;font-size:13px;">Rejeições confrontadas com o de-para</h4>
+     <div class="mrj-tabs">${TABS.map(x=>`<button class="btn small secondary ${x.k===T?"on":""}" onclick="mrjAnAbrirTab(${attrArgs(x.k)})">${x.t}</button>`).join("")}</div>` + corpo;
+}
+
 function wireMigracaoRejeicoesPane(){
-  $("mrj-item").addEventListener("change", mrjCarregarHistorico);
+  $("mrj-item").addEventListener("change", ()=>{ mrjCarregarHistorico(); mrjAnaliseCarregar(); });
+  $("mrj-an-ciclo").addEventListener("change", ()=>mrjAnaliseCarregar($("mrj-an-ciclo").value));
+  $("mrj-an-refresh").addEventListener("click", ()=>mrjAnaliseCarregar($("mrj-an-ciclo").value));
+  $("mrj-an-xlsx").addEventListener("click", mrjAnBaixarXlsx);
+  $("mrj-depara-btn").addEventListener("click", mrjDeparaImportar);
+  $("mrj-depara-drive").addEventListener("click", mrjDeparaDrive);
   $("mrj-f-fase").addEventListener("change", mrjCarregarHistorico);
   $("mrj-upload-btn").addEventListener("click", mrjImportar);
   $("mrj-upload-file").addEventListener("change", ()=>{

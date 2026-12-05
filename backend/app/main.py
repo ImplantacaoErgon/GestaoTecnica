@@ -12,7 +12,7 @@ from datetime import datetime, date, timedelta
 
 from flask import Flask, request, jsonify, send_from_directory, send_file, abort, session
 
-from . import db, cpm, tr_parser, cronograma_import, cronograma_versoes, cronograma_replanejamento, cronograma_edicao_lote, cronograma_renumeracao, cronograma_anomalias, cronograma_export, cronograma_export_xml, cronograma_export_monday, cronograma_comparacao, relatorio_executivo, relatorio_pdf, dashboard_pdf, auth, minhas_atividades, relatorio_atividades, manuais, auditoria, rubricas_import, rubricas_reconciliacao, rubricas_depara_analise, drive_rubricas, rubricas_auto_update, comparacao_folha, comparacao_folha_import, comparacao_folha_dashboard_snapshots, comparacao_folha_rubrica_situacao_export, google_drive, migracao_quadro_export, requisitos_ia, migracao_rejeicoes, migracao_rejeicoes_import, ciclos_migracao_import, pendencias_pdf, folha_fichas, folha_fichas_import
+from . import db, cpm, tr_parser, cronograma_import, cronograma_versoes, cronograma_replanejamento, cronograma_edicao_lote, cronograma_renumeracao, cronograma_anomalias, cronograma_export, cronograma_export_xml, cronograma_export_monday, cronograma_comparacao, relatorio_executivo, relatorio_pdf, dashboard_pdf, auth, minhas_atividades, relatorio_atividades, manuais, auditoria, rubricas_import, rubricas_reconciliacao, rubricas_depara_analise, drive_rubricas, rubricas_auto_update, comparacao_folha, comparacao_folha_import, comparacao_folha_dashboard_snapshots, comparacao_folha_rubrica_situacao_export, google_drive, migracao_quadro_export, requisitos_ia, migracao_rejeicoes, migracao_rejeicoes_import, migracao_rejeicoes_analise, migracao_depara, ciclos_migracao_import, pendencias_pdf, folha_fichas, folha_fichas_import
 
 UPLOAD_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "uploads")
 FRONTEND_DIR = os.environ.get(
@@ -3206,6 +3206,130 @@ def create_app():
         if not row:
             abort(404)
         return jsonify(row)
+
+    # ------------------------------------------- análise por item + de-para (185ª rodada)
+    # Análise das rejeições de UM item de migração (tabela), juntando as duas fases do mesmo ciclo e
+    # confrontando as chaves rejeitadas com o de-para (cargo/função/referência) carregado abaixo.
+    # Ver app/migracao_rejeicoes_analise.py e app/migracao_depara.py (db/migration_054).
+    @app.get("/api/migracao-rejeicoes/analise/itens")
+    def migracao_rejeicoes_analise_itens():
+        pid = request.args.get("projeto_id")
+        if not pid:
+            return jsonify({"erro": "projeto_id é obrigatório"}), 400
+        return jsonify(migracao_rejeicoes_analise.itens_com_rejeicoes(pid))
+
+    def _analise_rejeicoes_args():
+        pid = request.args.get("projeto_id")
+        item = request.args.get("item_migracao_id")
+        if not pid or not item:
+            return None, None, None
+        return pid, item, request.args.get("numero_ciclo") or None
+
+    @app.get("/api/migracao-rejeicoes/analise")
+    def migracao_rejeicoes_analise_get():
+        pid, item, ciclo = _analise_rejeicoes_args()
+        if not pid:
+            return jsonify({"erro": "projeto_id e item_migracao_id são obrigatórios"}), 400
+        try:
+            res = migracao_rejeicoes_analise.analisar(pid, item, ciclo)
+        except migracao_rejeicoes_analise.AnaliseError as e:
+            return jsonify({"erro": str(e)}), 404
+        except db.DbError as e:
+            if "migracao_depara" in str(e):
+                return jsonify({"erro": "Rode a migração 054 (db/migration_054_migracao_depara.sql) no banco antes de usar a análise."}), 500
+            raise
+        # a tela mostra só as maiores pendências; o XLSX exportado leva tudo
+        limite = 300
+        for chave in ("cargo", "funcao", "referencia", "jornada", "tipo_cargo"):
+            b = res["fase2"][chave]
+            b["itens_total"] = len(b["itens"])
+            b["itens"] = b["itens"][:limite]
+        for chave in ("referencias", "jornadas"):
+            res["fase3"][chave + "_total"] = len(res["fase3"][chave])
+            res["fase3"][chave] = res["fase3"][chave][:limite]
+        return jsonify(res)
+
+    @app.get("/api/migracao-rejeicoes/analise/pendencias.xlsx")
+    def migracao_rejeicoes_analise_pendencias():
+        pid, item, ciclo = _analise_rejeicoes_args()
+        if not pid:
+            return jsonify({"erro": "projeto_id e item_migracao_id são obrigatórios"}), 400
+        try:
+            res = migracao_rejeicoes_analise.analisar(pid, item, ciclo)
+        except migracao_rejeicoes_analise.AnaliseError as e:
+            return jsonify({"erro": str(e)}), 404
+        conteudo = migracao_rejeicoes_analise.pendencias_xlsx(res)
+        return send_file(
+            io.BytesIO(conteudo), as_attachment=True,
+            download_name=f"pendencias_depara_ciclo{res['ciclo']}.xlsx",
+            mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+
+    @app.get("/api/migracao-depara")
+    def migracao_depara_status():
+        pid = request.args.get("projeto_id")
+        if not pid:
+            return jsonify({"erro": "projeto_id é obrigatório"}), 400
+        try:
+            return jsonify(migracao_depara.status(pid))
+        except db.DbError as e:
+            if "migracao_depara" in str(e):
+                return jsonify({"erro": "Rode a migração 054 (db/migration_054_migracao_depara.sql) no banco antes de carregar o de-para."}), 500
+            raise
+
+    def _gravar_depara(projeto_id, conteudo, nome_arquivo, origem, aba=None):
+        usuario_atual = auth.buscar_usuario_publico(session.get("usuario_id")) or {}
+        try:
+            abas = migracao_depara.parse(conteudo, nome_arquivo, aba)
+            cargas = migracao_depara.importar(
+                projeto_id, abas, nome_arquivo, origem,
+                usuario_id=usuario_atual.get("id"), usuario_nome=usuario_atual.get("nome"),
+            )
+        except migracao_depara.MigracaoDeparaError as e:
+            return jsonify({"erro": str(e)}), 400
+        except db.DbError as e:
+            if "migracao_depara" in str(e) and "does not exist" in str(e):
+                return jsonify({"erro": "Rode a migração 054 (db/migration_054_migracao_depara.sql) no banco antes de carregar o de-para."}), 500
+            return jsonify({"erro": f"Falha ao gravar no banco: {e}"}), 500
+        return jsonify(migracao_depara.status(projeto_id)), 201
+
+    @app.post("/api/migracao-depara/importar")
+    def migracao_depara_importar():
+        """Form-data: projeto_id, file (.xlsx com as abas do de-para, ou .csv de UMA aba) e, para .csv, `aba`
+        (referencia/cargo/funcao). Cada aba carregada SUBSTITUI a anterior; abas ausentes do arquivo ficam como estavam."""
+        pid = request.form.get("projeto_id")
+        file = request.files.get("file")
+        if not pid:
+            return jsonify({"erro": "projeto_id é obrigatório"}), 400
+        if not file:
+            return jsonify({"erro": "Selecione a planilha de de-para (.xlsx, ou .csv de uma aba)."}), 400
+        return _gravar_depara(pid, file.read(), file.filename, "upload", request.form.get("aba") or None)
+
+    @app.post("/api/migracao-depara/importar/picker")
+    def migracao_depara_importar_picker():
+        """Mesmo fluxo do Google Picker da Comparação Folha (escopo drive.file: só lê o arquivo que o usuário escolheu)."""
+        data = request.get_json(silent=True) or {}
+        pid, file_id, token = data.get("projeto_id"), data.get("file_id"), data.get("access_token")
+        if not pid:
+            return jsonify({"erro": "projeto_id é obrigatório"}), 400
+        if not file_id or not token:
+            return jsonify({"erro": "Selecione o arquivo no Google Drive antes de importar."}), 400
+        nome = data.get("nome_arquivo") or file_id
+        try:
+            conteudo = google_drive.baixar_arquivo_selecionado(
+                file_id, data.get("mime_type"), token, nome, resource_key=data.get("resource_key"),
+            )
+        except google_drive.GoogleDriveError as e:
+            return jsonify({"erro": str(e)}), 400
+        return _gravar_depara(pid, conteudo, nome, "drive", data.get("aba") or None)
+
+    @app.delete("/api/migracao-depara/<aba>")
+    def migracao_depara_excluir(aba):
+        pid = request.args.get("projeto_id")
+        if not pid or aba not in migracao_depara.ABAS:
+            return jsonify({"erro": "projeto_id e aba (referencia/cargo/funcao) são obrigatórios"}), 400
+        migracao_depara.excluir(pid, aba)
+        return "", 204
 
     # ---------------------------------------------------------------- rubricas
     # 53ª rodada: levantamento e homologação das rubricas (regras de negócio)
