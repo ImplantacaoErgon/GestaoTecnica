@@ -2016,6 +2016,43 @@
     <details class="card" id="ff-entrada" open>
       <summary style="cursor:pointer;font-weight:700;">📥 Dados de entrada</summary>
       <div class="view-sub" style="margin-top:8px;">O arquivo do Consist é grande (centenas de MB): o próprio navegador lê o CSV, descarta as linhas de base de cálculo e envia só proventos e descontos. Nada do arquivo original fica guardado.</div>
+      <!-- 186ª rodada — pedido do usuário (verbatim): "consegue colocar a execução desse python na página de nosso sistema?
+           ou contruir uma pesquisa no banco pela página? Se conseguir já sobe os arquivos automaticamente." O servidor está
+           na nuvem e não alcança o Oracle do cliente; quem alcança é o computador do usuário. Por isso a página fala com a
+           "ponte local" (ferramentas/ponte_oracle_local.py, rodando no PC dele em 127.0.0.1) que extrai do Oracle e a página
+           carrega os CSV pelo mesmo caminho do botão "Escolher CSV". -->
+      <div class="card" id="ff-ponte" style="margin:10px 0 14px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+          <b>⚡ Extrair do Oracle e carregar</b>
+          <span style="display:flex;gap:8px;align-items:center;"><span class="mrj-st faint" id="ff-ponte-estado">Ponte local não verificada</span>
+          <button class="btn ghost small" id="ff-ponte-verificar" title="Procura a ponte local neste computador">↻ Verificar</button></span>
+        </div>
+        <div class="muted" id="ff-ponte-ajuda" style="font-size:12.5px;margin-top:8px;">
+          O sistema fica na nuvem e não enxerga o Oracle do cliente — só o seu computador enxerga. Para extrair e carregar tudo com um clique, abra o PowerShell na pasta do sistema (VPN ligada) e rode
+          <code>python ferramentas\ponte_oracle_local.py</code>; informe usuário e senha Oracle <u>lá no terminal</u> (a página nunca vê a senha) e deixe a janela aberta. Depois clique em ↻ Verificar.
+          Na primeira vez o navegador pode pedir permissão para acessar "dispositivos na rede local" — permita.
+        </div>
+        <div id="ff-ponte-on" hidden>
+          <div class="filters" style="margin:10px 0 6px;">
+            <div class="field" style="margin:0;"><label>Competência</label><input type="month" id="ff-ponte-mes"></div>
+            <div class="field" style="margin:0;"><label>Folha do Ergon</label><select id="ff-ponte-folha"><option value="">Automática</option></select></div>
+            <label style="display:flex;gap:5px;align-items:center;font-size:13px;"><input type="checkbox" id="ff-ponte-cadastro" checked> Cadastro (8 arquivos)</label>
+            <label style="display:flex;gap:5px;align-items:center;font-size:13px;"><input type="checkbox" id="ff-ponte-consist" checked> Ficha do Consist</label>
+            <label style="display:flex;gap:5px;align-items:center;font-size:13px;"><input type="checkbox" id="ff-ponte-ergon" checked> Ficha do Ergon</label>
+          </div>
+          <details style="margin:0 0 8px;"><summary class="muted" style="cursor:pointer;font-size:12.5px;">Filtrar por servidores (opcional — extrai só esses)</summary>
+            <div class="filters" style="margin:8px 0 0;">
+              <div class="field" style="margin:0;flex:1;min-width:220px;"><label>NUMFUNC (separados por vírgula)</label><input id="ff-ponte-numfunc" placeholder="4318518, 4304241"></div>
+              <div class="field" style="margin:0;flex:1;min-width:220px;"><label>Matrículas (separadas por vírgula)</label><input id="ff-ponte-matricula" placeholder="23 0000703007"></div>
+            </div>
+          </details>
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+            <button class="btn" id="ff-ponte-executar">⚡ Extrair e carregar</button>
+            <span class="muted" id="ff-ponte-info" style="font-size:12.5px;"></span>
+          </div>
+          <div id="ff-ponte-log" style="margin-top:10px;"></div>
+        </div>
+      </div>
       <div class="ff-slots">
         <div class="ff-slot" id="ff-slot-depara">
           <div class="ff-slot-t">1 · De-para de verbas</div>
@@ -14593,6 +14630,8 @@ function ffMesRotulo(m){ return m ? m.slice(5,7)+"/"+m.slice(0,4) : ""; }
 async function renderFolhaFichas(){
   if(!PROJETO) return;
   await ffCarregarEstado();
+  let usada = false; try{ usada = localStorage.getItem("ffPonteUsada")==="1"; }catch(e){}
+  if(usada) ffPonteVerificar(true);   // só depois do 1º uso: evita o aviso de "rede local" do navegador sem necessidade
 }
 async function ffCarregarEstado(manterSelecao){
   let est;
@@ -15231,6 +15270,143 @@ async function ffCarregarCadastro(lado, file){
   }
 }
 
+// ---------------------------------------------------------------- ponte local Oracle (186ª rodada)
+// O navegador conversa com ferramentas/ponte_oracle_local.py, que roda NESTE computador (127.0.0.1) com a conexão
+// do próprio usuário ao Oracle. Os CSV extraídos são lidos como stream e passam pelos MESMOS carregadores dos
+// botões "Escolher CSV" (ffCarregarCadastro / ffCarregarFicha) — nada novo no servidor.
+const FF_PONTE = {porta:8765, rodando:false, up:{}};
+const FF_PONTE_CAD = {"funcionarios.csv":"funcionarios","vinculos.csv":"vinculos","eventos_de_cargos.csv":"eventos","vantagens.csv":"vantagens",
+  "pensionistas.csv":"pensionistas","tipo_evento_.csv":"tipos_evento","hsetor_.csv":"setores","cargos_.csv":"cargos"};
+const FF_PONTE_ROT = {"ficha_financeira_consist.csv":"Ficha do Consist","ficha_financeira_ergon.csv":"Ficha do Ergon","funcionarios.csv":"Funcionários",
+  "vinculos.csv":"Vínculos","eventos_de_cargos.csv":"Eventos de cargo","vantagens.csv":"Vantagens","pensionistas.csv":"Pensionistas",
+  "tipo_evento_.csv":"Tipos de evento","hsetor_.csv":"Setores (HSETOR_)","cargos_.csv":"Cargos (CARGOS_)"};
+const FF_PONTE_OPCIONAL = new Set(["tipo_evento_.csv","hsetor_.csv","cargos_.csv"]);
+const ffPonteUrl = () => `http://127.0.0.1:${FF_PONTE.porta}`;
+
+async function ffPonteApi(caminho, corpo){
+  const opts = corpo===undefined ? {cache:"no-store"} : {method:"POST", headers:{"Content-Type":"application/json","X-Ponte":"1"}, body:JSON.stringify(corpo)};
+  const r = await fetch(ffPonteUrl()+caminho, opts);
+  let j = null; try{ j = await r.json(); }catch(e){}
+  if(!r.ok) throw new Error((j && j.erro) || ("Erro "+r.status+" na ponte local"));
+  return j;
+}
+
+async function ffPonteVerificar(silencioso){
+  const est = $("ff-ponte-estado");
+  est.className = "mrj-st faint"; est.textContent = "Verificando…";
+  try{
+    const s = await ffPonteApi("/status");
+    est.className = "mrj-st ok"; est.textContent = `Ponte ativa · Oracle: ${s.usuario}`;
+    $("ff-ponte-on").hidden = false; $("ff-ponte-ajuda").hidden = true;
+    if(!$("ff-ponte-mes").value){
+      const m = /^(\d{4}-\d{2})/.exec(FF.mesano||"");
+      if(m) $("ff-ponte-mes").value = m[1];
+      else { const d = new Date(); d.setMonth(d.getMonth()-1); $("ff-ponte-mes").value = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}`; }
+    }
+    try{ localStorage.setItem("ffPonteUsada","1"); }catch(e){}
+    return true;
+  }catch(e){
+    est.className = "mrj-st danger"; est.textContent = "Ponte local desligada";
+    $("ff-ponte-on").hidden = true; $("ff-ponte-ajuda").hidden = false;
+    if(!silencioso) toast("Não encontrei a ponte local neste computador. Siga as instruções do cartão (python ferramentas\\ponte_oracle_local.py).", true);
+    return false;
+  }
+}
+
+function ffPonteLog(job){
+  const linhas = (job ? job.arquivos : []).map(a=>{
+    const up = FF_PONTE.up[a.nome];
+    let st;
+    if(up) st = up;
+    else if(a.estado==="pronto") st = `extraído · ${ffI(a.linhas)} linhas · ${(a.bytes/1048576).toFixed(1)} MB — aguardando envio`;
+    else if(a.estado==="extraindo") st = `extraindo do Oracle… ${ffI(a.linhas)} linhas`;
+    else st = "aguardando";
+    const cor = /^✔/.test(st) ? "ok" : /^✖/.test(st) ? "danger" : /enviando|lendo/i.test(st) ? "info" : "faint";
+    return `<div style="display:flex;gap:10px;align-items:baseline;padding:3px 0;font-size:13px;"><span style="min-width:190px;">${esc(FF_PONTE_ROT[a.nome]||a.nome)}</span><span class="mrj-st ${cor}">${esc(st)}</span></div>`;
+  });
+  $("ff-ponte-log").innerHTML = linhas.join("");
+}
+
+// transforma a resposta HTTP num "arquivo" que os carregadores sabem ler (usam só name, size e stream())
+async function ffPonteArquivo(nome){
+  const r = await fetch(`${ffPonteUrl()}/arquivo/${encodeURIComponent(nome)}`);
+  if(!r.ok){ let j=null; try{ j=await r.json(); }catch(e){} throw new Error((j&&j.erro)||`Falha ao ler ${nome} da ponte`); }
+  return {name:nome, size:Number(r.headers.get("Content-Length"))||1, stream:()=>r.body};
+}
+
+async function ffPonteCarregar(nome){
+  const lado = FF_PONTE_CAD[nome] || (nome.indexOf("consist")>=0 ? "consist" : "ergon");
+  FF_PONTE.up[nome] = "lendo e enviando ao sistema…";
+  const arq = await ffPonteArquivo(nome);
+  if(FF_PONTE_CAD[nome]) await ffCarregarCadastro(lado, arq); else await ffCarregarFicha(lado, arq);
+  const stTxt = $(`ff-${lado}-status`).textContent || "";
+  if(stTxt.startsWith("✖")) throw new Error(`${FF_PONTE_ROT[nome]||nome}: ${stTxt.replace(/^✖\s*/,"")}`);
+  FF_PONTE.up[nome] = "✔ carregado no sistema";
+}
+
+async function ffPonteExecutar(){
+  if(FF_PONTE.rodando) return;
+  const mes = $("ff-ponte-mes").value;
+  if(!/^\d{4}-\d{2}$/.test(mes)){ toast("Informe a competência.", true); return; }
+  const somente = ["cadastro","consist","ergon"].filter(k=>$(`ff-ponte-${k}`).checked);
+  if(!somente.length){ toast("Marque o que extrair.", true); return; }
+  if((somente.includes("consist")||somente.includes("ergon")) && !(FF.estado && FF.estado.depara && FF.estado.depara.linhas)){
+    toast("Carregue primeiro o de-para de verbas (passo 1).", true); return;
+  }
+  const [a,m] = mes.split("-");
+  if(!confirm(`Extrair do Oracle e carregar a competência ${m}/${a}?\n\n` +
+    (somente.includes("consist")||somente.includes("ergon") ? "As fichas carregadas dessa competência são substituídas. " : "") +
+    (somente.includes("cadastro") ? "O cadastro (funcionários, vínculos, eventos…) do projeto é substituído. " : "") +
+    "Só leitura no Oracle; depois a comparação é reprocessada automaticamente.")) return;
+  const btn = $("ff-ponte-executar"), info = $("ff-ponte-info");
+  FF_PONTE.rodando = true; FF_PONTE.up = {}; btn.disabled = true; info.textContent = "Iniciando…";
+  try{
+    if(somente.includes("ergon") && !$("ff-ponte-folha").value){
+      const fs = (await ffPonteApi(`/folhas?mesano=${mes}`)).folhas || [];
+      if(!fs.length) throw new Error(`Nenhuma ficha do Ergon na competência ${m}/${a}.`);
+      if(fs.length>1){
+        $("ff-ponte-folha").innerHTML = `<option value="">Escolha…</option>` + fs.map(f=>`<option value="${f.numfolha}">Folha ${f.numfolha} (${ffI(f.fichas)} fichas)</option>`).join("");
+        toast("A competência tem mais de uma folha — escolha em \"Folha do Ergon\" e clique de novo.", true);
+        return;
+      }
+    }
+    let job = await ffPonteApi("/extrair", {mesano:mes, numfolha:$("ff-ponte-folha").value||null, somente,
+      numfunc:$("ff-ponte-numfunc").value, matricula:$("ff-ponte-matricula").value});
+    const enviados = new Set(), falhas = [];
+    for(;;){
+      job = await ffPonteApi("/job");
+      if(job.estado==="erro") throw new Error(job.erro || "A extração falhou.");
+      info.textContent = job.etapa || "";
+      ffPonteLog(job);
+      const prox = job.arquivos.find(x=>!enviados.has(x.nome));
+      if(prox && prox.estado==="pronto"){
+        enviados.add(prox.nome);
+        try{ await ffPonteCarregar(prox.nome); }
+        catch(e){
+          FF_PONTE.up[prox.nome] = "✖ "+(e.message||e); ffPonteLog(job);
+          if(!FF_PONTE_OPCIONAL.has(prox.nome)) throw e;       // opcionais (tipos de evento, setores, cargos) não param o resto
+          falhas.push(FF_PONTE_ROT[prox.nome]||prox.nome);
+        }
+        ffPonteLog(job); continue;
+      }
+      if(!prox && job.estado==="pronto") break;
+      await new Promise(r=>setTimeout(r, 1500));
+    }
+    if(falhas.length){
+      info.textContent = `⚠ Concluído, mas não consegui carregar: ${falhas.join(", ")} (opcionais — veja o motivo no cartão do arquivo).`;
+      toast("Extração concluída com avisos: " + falhas.join(", "), true);
+    }else{
+      info.textContent = "✔ Tudo extraído e carregado.";
+      toast("Extração do Oracle concluída e arquivos carregados no sistema.");
+    }
+  }catch(e){
+    info.textContent = "✖ " + (e.message||e);
+    toast("Extração/carga interrompida: " + (e.message||e), true);
+  }finally{
+    FF_PONTE.rodando = false; btn.disabled = false;
+  }
+}
+
 // ---------------------------------------------------------------- ligações
 function wireFolhaFichas(){
   $("ff-depara-file").addEventListener("change", e=>{ const f=e.target.files[0]; if(f) ffEnviarArquivo("depara", f, "ff-depara-status"); e.target.value=""; });
@@ -15238,6 +15414,8 @@ function wireFolhaFichas(){
   $("ff-consist-file").addEventListener("change", e=>{ const f=e.target.files[0]; if(f) ffCarregarFicha("consist", f); e.target.value=""; });
   $("ff-ergon-file").addEventListener("change", e=>{ const f=e.target.files[0]; if(f) ffCarregarFicha("ergon", f); e.target.value=""; });
   FF_CAD_LADOS.forEach(l=>$(`ff-${l}-file`).addEventListener("change", e=>{ const f=e.target.files[0]; if(f) ffCarregarCadastro(l, f); e.target.value=""; }));
+  $("ff-ponte-verificar").addEventListener("click", ()=>ffPonteVerificar(false));
+  $("ff-ponte-executar").addEventListener("click", ffPonteExecutar);
   $("ff-processar").addEventListener("click", ()=>ffProcessar());
   $("ff-mesano").addEventListener("change", e=>{ FF.mesano=e.target.value; FF.resumo=null; FF.cc=null; FF.pagina=1; FF.chave=""; ffCarregarEstado(); });
   $("ff-refresh").addEventListener("click", ()=>{ FF.resumo=null; ffCarregarEstado(); });

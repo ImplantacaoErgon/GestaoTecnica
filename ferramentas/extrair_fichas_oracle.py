@@ -53,6 +53,10 @@ except ImportError:  # pragma: no cover
 DSN_PADRAO = "rangel.recife:1521/dborderg"
 LOTE_IN = 900  # o Oracle aceita no máximo 1000 itens num IN (...)
 
+# 186ª rodada: gancho de progresso usado pela ponte local (ponte_oracle_local.py). Chamado como
+# PROGRESSO(arquivo, rotulo, linhas, terminou); fica None quando o script roda sozinho pela linha de comando.
+PROGRESSO = None
+
 # ----------------------------------------------------------------------------- consultas
 CONSIST_COLS = [
     "ID", "MES_ANO", "EMP_CODIGO", "COD_ESTAB", "PRONTUARIO_FUNC", "NUMFUNC", "NUMVINC", "VLR_SAL_CONTRATUAL",
@@ -125,7 +129,11 @@ def gravar_varios(conn, caminho, colunas, rotulo, consultas):
                 n += len(lote)
                 if n % 200000 < 5000:
                     print(f"    {rotulo}: {n:,} linhas…".replace(",", "."), end="\r", flush=True)
+                if PROGRESSO:
+                    PROGRESSO(os.path.basename(caminho), rotulo, n, False)
             cur.close()
+    if PROGRESSO:
+        PROGRESSO(os.path.basename(caminho), rotulo, n, True)
     print(f"  ✔ {rotulo}: {n:,} linhas em {time.time() - t0:.0f}s → {caminho}".replace(",", "."))
     return n
 
