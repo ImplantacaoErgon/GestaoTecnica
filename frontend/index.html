@@ -8111,6 +8111,7 @@ function wireQuadroCicloModal(){
 // com o usuário), com filtro de Fase -- ver view-migracao-rejeicoes.
 const MRJ_FASE_LABEL = { fase2_depara: "Fase 2 — De-Para", fase3_carga_final: "Fase 3 — Carga final" };
 let MRJ_CARGAS = [];
+let MRJ_CICLOS = [];          // ciclos (/ciclos-migracao) do item escolhido, para o upload
 let MRJ_ANALISE_ATUAL = null; // {carga, breakdown} da carga aberta no modal de análise
 
 // Mesmos prefixos de nome de arquivo confirmados com o usuário (ver
@@ -8139,8 +8140,33 @@ function renderMigracaoRejeicoesPane(){
   if(selAtual && ITENS_MIGRACAO.some(i=>i.id===selAtual)) $("mrj-item").value = selAtual;
 
   mrjCarregarHistorico();
+  mrjCarregarUltimoCiclo();
   mrjDeparaCarregar();
   mrjAnaliseCarregar();
+}
+
+// Pré-preenche "Ciclo nº" e "Data do ciclo" do upload com o ÚLTIMO ciclo
+// (maior numero_ciclo) do item escolhido. Sem ciclos: ciclo 1 + data de hoje.
+// O usuário pode trocar o número; se digitar um ciclo existente a data vem
+// desse ciclo, se digitar um novo a data volta para hoje.
+async function mrjCarregarUltimoCiclo(){
+  const itemId = $("mrj-item").value;
+  MRJ_CICLOS = [];
+  if(itemId){
+    try{ MRJ_CICLOS = await api(`/ciclos-migracao?item_migracao_id=${itemId}`) || []; }catch(e){ MRJ_CICLOS = []; }
+    if($("mrj-item").value !== itemId) return; // item trocado durante o fetch
+  }
+  const ultimo = MRJ_CICLOS.reduce((m,c)=> (!m || Number(c.numero_ciclo) > Number(m.numero_ciclo)) ? c : m, null);
+  $("mrj-upload-ciclo").value = ultimo ? ultimo.numero_ciclo : 1;
+  mrjSincronizarDataCiclo();
+}
+
+function mrjSincronizarDataCiclo(){
+  const num = Number($("mrj-upload-ciclo").value);
+  const ciclo = MRJ_CICLOS.find(c => Number(c.numero_ciclo) === num);
+  $("mrj-upload-data").value = ciclo && ciclo.data_execucao
+    ? String(ciclo.data_execucao).slice(0,10)
+    : (()=>{ const d=new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; })(); // hoje, fuso local
 }
 
 async function mrjCarregarHistorico(){
@@ -8278,6 +8304,7 @@ async function mrjImportar(){
     input.value = "";
     toast(`Carga importada: ${carga.total_linhas} linha(s) rejeitada(s).`);
     await mrjCarregarHistorico();
+    mrjCarregarUltimoCiclo();
     mrjAnaliseCarregar(numeroCiclo);
     mrjAbrirAnalise(carga.id);
   }catch(e){
@@ -8504,7 +8531,8 @@ function mrjAnRender(){
 }
 
 function wireMigracaoRejeicoesPane(){
-  $("mrj-item").addEventListener("change", ()=>{ mrjCarregarHistorico(); mrjAnaliseCarregar(); });
+  $("mrj-item").addEventListener("change", ()=>{ mrjCarregarHistorico(); mrjCarregarUltimoCiclo(); mrjAnaliseCarregar(); });
+  $("mrj-upload-ciclo").addEventListener("input", mrjSincronizarDataCiclo);
   $("mrj-an-ciclo").addEventListener("change", ()=>mrjAnaliseCarregar($("mrj-an-ciclo").value));
   $("mrj-an-refresh").addEventListener("click", ()=>mrjAnaliseCarregar($("mrj-an-ciclo").value));
   $("mrj-an-xlsx").addEventListener("click", mrjAnBaixarXlsx);
