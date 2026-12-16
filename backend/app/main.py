@@ -12,7 +12,7 @@ from datetime import datetime, date, timedelta
 
 from flask import Flask, request, jsonify, send_from_directory, send_file, abort, session
 
-from . import db, cpm, tr_parser, cronograma_import, cronograma_versoes, cronograma_replanejamento, cronograma_edicao_lote, cronograma_renumeracao, cronograma_anomalias, cronograma_export, cronograma_export_xml, cronograma_export_monday, cronograma_comparacao, relatorio_executivo, relatorio_pdf, dashboard_pdf, auth, minhas_atividades, relatorio_atividades, manuais, auditoria, rubricas_import, rubricas_reconciliacao, rubricas_depara_analise, drive_rubricas, rubricas_auto_update, comparacao_folha, comparacao_folha_import, comparacao_folha_dashboard_snapshots, comparacao_folha_rubrica_situacao_export, google_drive, migracao_quadro_export, requisitos_ia, migracao_rejeicoes, migracao_rejeicoes_import, migracao_rejeicoes_analise, migracao_depara, ciclos_migracao_import, pendencias_pdf, folha_fichas, folha_fichas_import
+from . import db, cpm, tr_parser, cronograma_import, cronograma_versoes, cronograma_replanejamento, cronograma_edicao_lote, cronograma_renumeracao, cronograma_anomalias, cronograma_export, cronograma_export_xml, cronograma_export_monday, cronograma_comparacao, relatorio_executivo, relatorio_pdf, dashboard_pdf, auth, minhas_atividades, relatorio_atividades, manuais, auditoria, rubricas_import, rubricas_reconciliacao, rubricas_depara_analise, drive_rubricas, rubricas_auto_update, comparacao_folha, comparacao_folha_import, comparacao_folha_dashboard_snapshots, comparacao_folha_rubrica_situacao_export, google_drive, migracao_quadro_export, requisitos_ia, migracao_rejeicoes, migracao_rejeicoes_import, migracao_rejeicoes_analise, migracao_depara, ciclos_migracao_import, pendencias_pdf, folha_fichas, folha_fichas_import, rota_folha_definitiva
 
 UPLOAD_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "uploads")
 FRONTEND_DIR = os.environ.get(
@@ -5500,6 +5500,41 @@ def create_app():
         except ValueError as e:
             return jsonify({"erro": str(e)}), 400
         return jsonify(resultado)
+
+    # ------------------------------------------------ rota da folha definitiva
+    # Painel "Rota para a folha definitiva" (Cronograma ›): portões
+    # (pré-requisitos) da atividade-alvo, previsão pela rede a partir de hoje e
+    # faixa pelo ritmo real — ver app/rota_folha_definitiva.py.
+    @app.get("/api/rota-folha")
+    def rota_folha():
+        pid = request.args.get("projeto_id")
+        if not pid:
+            return jsonify({"erro": "projeto_id é obrigatório"}), 400
+        try:
+            return jsonify(rota_folha_definitiva.calcular(pid))
+        except rota_folha_definitiva.RotaFolhaError as e:
+            return jsonify({"erro": str(e)}), 400
+
+    @app.get("/api/rota-folha/config")
+    def rota_folha_config():
+        pid = request.args.get("projeto_id")
+        if not pid:
+            return jsonify({"erro": "projeto_id é obrigatório"}), 400
+        return jsonify(rota_folha_definitiva.carregar_config(pid))
+
+    @app.put("/api/rota-folha/config")
+    def rota_folha_config_salvar():
+        data = request.get_json(silent=True) or {}
+        pid = data.get("projeto_id")
+        if not pid:
+            return jsonify({"erro": "projeto_id é obrigatório"}), 400
+        try:
+            cfg = rota_folha_definitiva.salvar_config(pid, data.get("config") or {})
+        except rota_folha_definitiva.RotaFolhaError as e:
+            return jsonify({"erro": str(e)}), 400
+        except db.DbError:
+            return jsonify({"erro": "Tabela rota_folha_config não existe: aplique db/migration_055_rota_folha_config.sql."}), 500
+        return jsonify(cfg)
 
     @app.get("/api/cpm/caminho-critico")
     def cpm_caminho_critico():
