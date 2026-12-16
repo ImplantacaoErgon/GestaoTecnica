@@ -346,6 +346,23 @@
      do site). */
   #view-comparacao-folha-dashboard .card{resize:both;overflow:auto;min-height:140px;min-width:280px;}
 
+  /* Rota da folha definitiva */
+  .rf-hero{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:14px;}
+  .rf-portoes{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-bottom:16px;}
+  .rf-portao{background:var(--surface);border:1px solid var(--border);border-left:5px solid var(--text-faint);border-radius:12px;padding:14px 16px;box-shadow:var(--shadow);cursor:pointer;text-align:left;font-family:inherit;color:inherit;}
+  .rf-portao:hover{border-color:var(--accent);}
+  .rf-portao.sel{outline:2px solid var(--accent);}
+  .rf-portao.verde{border-left-color:var(--ok);} .rf-portao.amarelo{border-left-color:var(--warn);} .rf-portao.vermelho{border-left-color:var(--danger);}
+  .rf-portao .nome{font-weight:700;font-size:13.5px;margin-bottom:8px;display:flex;justify-content:space-between;gap:8px;align-items:flex-start;}
+  .rf-bar{height:7px;background:var(--surface-2);border-radius:99px;overflow:hidden;margin:6px 0 10px;}
+  .rf-bar > span{display:block;height:100%;background:var(--accent);}
+  .rf-linha{display:flex;justify-content:space-between;font-size:12px;color:var(--text-muted);margin-top:3px;gap:8px;}
+  .rf-linha b{color:var(--text);font-family:'IBM Plex Mono';font-weight:600;}
+  .rf-folga.vermelho{color:var(--danger);} .rf-folga.amarelo{color:var(--warn);} .rf-folga.verde{color:var(--ok);}
+  .rf-alerta{background:var(--warn-soft);color:var(--warn);border-radius:8px;padding:8px 12px;font-size:12.5px;margin-bottom:6px;}
+  .rf-estimativa{display:inline-block;background:var(--accent-soft);color:var(--accent-strong);border-radius:6px;padding:2px 8px;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;}
+  .rf-motivo{display:inline-block;background:var(--surface-2);border-radius:6px;padding:1px 6px;font-size:11px;margin:1px 2px 1px 0;}
+  .rf-motivo.forte{background:var(--danger-soft);color:var(--danger);}
   .pill{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:600;white-space:nowrap;}
   .dot{width:6px;height:6px;border-radius:50%;display:inline-block;}
 
@@ -1002,7 +1019,7 @@
     <nav class="tabs" id="tabs">
       <button data-view="dashboard" class="active">📊 Dashboard</button>
       <div class="tab-group" data-group>
-        <button type="button" class="tab-group-trigger" data-views="dashboard-cronograma,cronograma,critico,riscos,calendario">Cronograma <span class="caret">▾</span></button>
+        <button type="button" class="tab-group-trigger" data-views="dashboard-cronograma,cronograma,critico,rota-folha,riscos,calendario">Cronograma <span class="caret">▾</span></button>
         <div class="tab-group-menu">
           <!-- 117ª rodada: o antigo "Dashboard" (★ atividades master, semana
                atual/seguinte, horas por recurso etc.) mudou de lugar — virou
@@ -1011,6 +1028,7 @@
           <button data-view="dashboard-cronograma">📊 Visão Geral do Cronograma</button>
           <button data-view="cronograma">Cronograma</button>
           <button data-view="critico">Caminho Crítico</button>
+          <button data-view="rota-folha">🎯 Rota da Folha Definitiva</button>
           <button data-view="riscos">Riscos &amp; Marcos</button>
           <button data-view="calendario">📅 Calendário de Feriados</button>
         </div>
@@ -1407,6 +1425,52 @@
         <tbody id="critico-tbody"></tbody>
       </table>
     </div>
+  </section>
+
+  <!-- ============ ROTA DA FOLHA DEFINITIVA ============ -->
+  <section class="view" id="view-rota-folha">
+    <h2 class="view-title">Rota para a folha definitiva</h2>
+    <div class="view-sub">
+      <span class="rf-estimativa">Estimativa</span>
+      Previsão de quando a folha definitiva pode de fato acontecer, a partir dos pré-requisitos (portões) e do andamento real do cronograma. Não é compromisso de data: muda sempre que o cronograma é atualizado. O método está explicado no fim da página.
+    </div>
+    <div class="muted" id="rf-status" style="margin-bottom:10px;">Carregando…</div>
+    <div class="rf-hero" id="rf-hero"></div>
+    <div id="rf-alertas" style="margin-bottom:14px;"></div>
+    <div class="rf-portoes" id="rf-portoes"></div>
+    <div class="card" id="rf-detalhe" hidden>
+      <h3 id="rf-detalhe-titulo">Atividades que travam o portão</h3>
+      <div class="muted" style="font-size:12px;margin-bottom:8px;">Ordenadas por folga (dias úteis até o prazo dos portões; negativa = já não cabe), depois atraso, sem responsável e sem data.</div>
+      <div class="table-wrap" style="max-height:55vh;"><table>
+        <thead><tr><th>Código</th><th>Atividade</th><th>Status</th><th>%</th><th>Fim previsto</th><th>Fim projetado</th><th>Folga (d.u.)</th><th>Atraso (dias)</th><th>Responsáveis</th><th>Por que trava</th></tr></thead>
+        <tbody id="rf-detalhe-tbody"></tbody>
+      </table></div>
+    </div>
+    <details class="card" id="rf-metodo">
+      <summary style="cursor:pointer;font-weight:700;">Como a previsão é calculada</summary>
+      <div style="font-size:13px;line-height:1.55;margin-top:10px;">
+        <p><b>Portões.</b> A folha definitiva só pode acontecer com os pré-requisitos cumpridos. Cada portão reúne as atividades do cronograma cujo código WBS começa pelos prefixos configurados (abaixo). Só contam atividades sem filhas; atividades canceladas ficam de fora.</p>
+        <p><b>Previsão pela rede (cronograma).</b> Cada atividade em aberto é projetada a partir de hoje: concluída usa a data real; em andamento extrapola o ritmo do % lançado; não iniciada começa depois das predecessoras (ou hoje, se o início previsto já passou). Dependências ligadas a uma atividade-pai valem para as filhas dela. O fechamento de um portão é o maior fim projetado entre as suas atividades. Os portões precisam fechar antes do início do marco de corte (Go Live); se fecharem depois, a folha definitiva é empurrada pelos mesmos dias úteis. Quando o cronograma não liga um portão ao marco, o painel cria uma ligação virtual e avisa.</p>
+        <p><b>Folga.</b> Dias úteis entre o fechamento projetado e o prazo dos portões. Verde: folga confortável. Amarelo: abaixo do limite configurado. Vermelho: negativa, ou seja, não cabe mais no prazo. O portão com menor folga é o gargalo.</p>
+        <p><b>Faixa pelo ritmo real.</b> Para cada portão, conta-se quantas atividades foram concluídas por semana nas últimas semanas e simulam-se milhares de futuros possíveis sorteando semanas desse histórico até zerar o que falta (método Monte Carlo de vazão). Otimista = 15% dos cenários terminam antes; provável = metade; pessimista = 85% terminam antes. Esse método ignora a estimativa de duração de cada tarefa e olha só o que o time de fato vem entregando. Ele trata todas as atividades como do mesmo tamanho e depende de % e data real estarem em dia.</p>
+        <p><b>Janela mensal.</b> A folha é mensal: se a data projetada passa da planejada, a próxima oportunidade real é a mesma data no(s) mês(es) seguinte(s).</p>
+      </div>
+    </details>
+    <details class="card" id="rf-config">
+      <summary style="cursor:pointer;font-weight:700;">Configuração dos portões</summary>
+      <div style="font-size:12.5px;margin:10px 0;" class="muted">Prefixos WBS separados por vírgula (ex.: 5.5, 5.6 inclui 5.5.01, 5.5.02…). “Usar ritmo” liga a faixa pelo ritmo real para o portão; deixe desligado para portões sem histórico (ex.: paralelo).</div>
+      <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:10px;">
+        <label>Atividade-alvo (WBS) <input type="text" id="rf-cfg-alvo" style="width:90px;"></label>
+        <label>Marco de corte (WBS) <input type="text" id="rf-cfg-corte" style="width:90px;"></label>
+        <label>Alerta de folga (dias úteis) <input type="number" id="rf-cfg-folga" style="width:70px;"></label>
+        <label>Janela do ritmo (semanas) <input type="number" id="rf-cfg-semanas" style="width:70px;"></label>
+      </div>
+      <div id="rf-cfg-portoes"></div>
+      <div style="display:flex;gap:8px;margin-top:10px;">
+        <button class="btn ghost small" id="rf-cfg-add">+ Portão</button>
+        <button class="btn small" id="rf-cfg-salvar">Salvar e recalcular</button>
+      </div>
+    </details>
   </section>
 
   <!-- ============ REQUISITOS ============ -->
@@ -4630,6 +4694,7 @@ function goToView(view, opcoes){
   // valer.
   if(view==="cronograma") _ganttSincronizarAlturas();
   if(view==="critico") loadCaminhoCritico();
+  if(view==="rota-folha") renderRotaFolha();
   if(view==="minhas-atividades") carregarMinhasAtividades();
   // 117ª rodada: "dashboard" agora é a Visão Executiva; o antigo conteúdo
   // (renderDashboard) mudou de view para "dashboard-cronograma", dentro do
@@ -7327,6 +7392,108 @@ document.addEventListener("DOMContentLoaded", ()=>{
       const r = await api("/cpm/recalcular", {method:"POST", body: JSON.stringify({projeto_id: PROJETO.id})});
       toast(`Caminho crítico recalculado: ${r.caminho_critico.length} atividades críticas, duração ${r.duracao_projeto_dias_uteis} dias úteis.`);
       await loadAtividades(); renderCronograma(); renderDashboard(); renderVisaoExecutiva(); loadCaminhoCritico();
+    }catch(e){}
+  });
+});
+
+// ================= ROTA DA FOLHA DEFINITIVA =================
+// Painel de portões (pré-requisitos) da folha definitiva — dados de
+// GET /api/rota-folha (backend/app/rota_folha_definitiva.py).
+let ROTA_FOLHA = null, ROTA_FOLHA_SEL = null;
+function rfDias(n){ if(n==null) return "—"; return (n>0?"+":"")+n+" d.u."; }
+function rfFaixa(f){
+  if(!f) return "—";
+  if(!f.provavel) return "sem data";
+  return `${fmtDate(f.otimista)} · <b>${fmtDate(f.provavel)}</b> · ${fmtDate(f.pessimista)}`;
+}
+async function renderRotaFolha(){
+  if(!PROJETO) return;
+  $("rf-status").textContent = "Calculando…";
+  let r;
+  try{ r = await api(`/rota-folha?projeto_id=${PROJETO.id}`); }
+  catch(e){ $("rf-status").textContent = e.message; return; }
+  ROTA_FOLHA = r;
+  const a = r.alvo, corte = r.marco_corte;
+  $("rf-status").innerHTML = `Alvo: <b>${esc(a.codigo_wbs)} ${esc(a.nome)}</b>. Portões precisam fechar até ${fmtDate(corte.prazo_portoes)} (véspera do ${esc(corte.codigo_wbs)} ${esc(corte.nome)}). Calculado em ${fmtDate(r.gerado_em)}; última atualização do cronograma ${fmtDateTime(r.ultima_atualizacao_cronograma)}.`;
+  const sem = (r.alvo.portoes_sem_ritmo||[]).map(k=>(r.portoes.find(p=>p.chave===k)||{}).nome||k);
+  const faixaTxt = a.faixa_ritmo && a.faixa_ritmo.provavel ? rfFaixa(a.faixa_ritmo)
+    : (a.faixa_ritmo_parcial ? `indeterminada<div class="muted" style="font-size:11.5px;margin-top:4px;">${esc(sem.join(", "))} sem ritmo suficiente. Mesmo supondo esse portão no prazo da rede: ${rfFaixa(a.faixa_ritmo_parcial)}</div>` : "—");
+  const folgaCls = a.folga_rede_dias==null ? "" : a.folga_rede_dias<0 ? "danger" : "ok";
+  const garg = r.portoes.find(p=>p.chave===r.gargalo_rede);
+  $("rf-hero").innerHTML = `
+    <div class="kpi"><div class="label">Planejada</div><div class="value">${fmtDate(a.fim_planejado)}</div></div>
+    <div class="kpi"><div class="label">Prevista pela rede</div><div class="value ${folgaCls}">${fmtDate(a.fim_previsto_rede)}</div>
+      <div class="muted" style="font-size:12px;">${a.folga_rede_dias<0 ? `${-a.folga_rede_dias} dias úteis depois do plano` : "dentro do plano"}${a.proxima_janela_mensal ? ` · na prática, folha de ${new Date(a.proxima_janela_mensal+"T00:00:00").toLocaleDateString('pt-BR',{month:'2-digit',year:'numeric'})}` : ""}</div></div>
+    <div class="kpi"><div class="label">Pelo ritmo real (otimista · provável · pessimista)</div><div style="font-size:14px;margin-top:6px;font-family:'IBM Plex Mono';">${faixaTxt}</div>
+      ${a.probabilidade_no_prazo!=null ? `<div class="muted" style="font-size:12px;margin-top:4px;">Chance de cumprir ${fmtDate(a.fim_planejado)}: <b>${a.probabilidade_no_prazo}%</b></div>` : ""}</div>
+    <div class="kpi"><div class="label">Gargalo</div><div style="font-size:15px;font-weight:700;margin-top:6px;">${garg ? esc(garg.nome) : "—"}</div>
+      ${garg ? `<div class="muted" style="font-size:12px;">folga ${rfDias(garg.folga_dias)} · ${garg.abertas} atividades em aberto</div>` : ""}</div>`;
+  $("rf-alertas").innerHTML = (r.alertas||[]).map(x=>`<div class="rf-alerta">⚠ ${esc(x.texto)}</div>`).join("");
+  $("rf-portoes").innerHTML = r.portoes.map(p=>`
+    <button type="button" class="rf-portao ${p.semaforo}${ROTA_FOLHA_SEL===p.chave?" sel":""}" data-chave="${esc(p.chave)}">
+      <div class="nome"><span>${esc(p.nome)}</span>${p.chave===r.gargalo_rede?'<span class="pill" style="background:var(--danger-soft);color:var(--danger);">gargalo</span>':""}</div>
+      <div class="rf-linha"><span>${p.concluidas} de ${p.total} concluídas</span><b>${p.percentual==null?"—":p.percentual+"%"}</b></div>
+      <div class="rf-bar"><span style="width:${p.percentual||0}%"></span></div>
+      <div class="rf-linha"><span>Fecha pelo plano</span><b>${fmtDate(p.fechamento_previsto_plano)}</b></div>
+      <div class="rf-linha"><span>Fecha pela rede</span><b>${fmtDate(p.fechamento_projetado)}</b></div>
+      <div class="rf-linha"><span>Folga</span><b class="rf-folga ${p.semaforo}">${rfDias(p.folga_dias)}</b></div>
+      ${p.usa_ritmo ? `<div class="rf-linha"><span>Pelo ritmo (P50)</span><b>${p.faixa_ritmo && p.faixa_ritmo.provavel ? fmtDate(p.faixa_ritmo.provavel) : "sem data"}</b></div>
+      <div class="rf-linha"><span>Ritmo</span><b>${String(p.ritmo.media_semanal).replace(".",",")}/sem</b></div>` : ""}
+      <div class="rf-linha"><span>Atrasadas · sem responsável</span><b>${p.atrasadas} · ${p.sem_responsavel}</b></div>
+    </button>`).join("");
+  document.querySelectorAll("#rf-portoes .rf-portao").forEach(el=>el.addEventListener("click", ()=>rfSelecionar(el.dataset.chave)));
+  if(ROTA_FOLHA_SEL) rfSelecionar(ROTA_FOLHA_SEL, true); else rfSelecionar(r.gargalo_rede, true);
+  rfPreencherConfig(r.config);
+}
+function rfSelecionar(chave, semRolar){
+  if(!ROTA_FOLHA) return;
+  const p = ROTA_FOLHA.portoes.find(x=>x.chave===chave);
+  if(!p){ $("rf-detalhe").hidden = true; return; }
+  ROTA_FOLHA_SEL = chave;
+  document.querySelectorAll("#rf-portoes .rf-portao").forEach(el=>el.classList.toggle("sel", el.dataset.chave===chave));
+  $("rf-detalhe").hidden = false;
+  $("rf-detalhe-titulo").textContent = `${p.nome}: ${p.bloqueantes.length} atividade(s) em aberto`;
+  const fortes = new Set(["folga negativa","atrasada","bloqueada"]);
+  $("rf-detalhe-tbody").innerHTML = p.bloqueantes.length ? p.bloqueantes.map(b=>`
+    <tr><td class="mono">${esc(b.codigo_wbs||"—")}</td><td>${esc(b.nome)}</td><td>${esc(b.status)}</td><td class="mono">${b.percentual_concluido}%</td>
+    <td class="mono">${fmtDate(b.fim_previsto)}</td><td class="mono">${fmtDate(b.fim_projetado)}</td>
+    <td class="mono" style="${b.folga_dias!=null&&b.folga_dias<0?"color:var(--danger);font-weight:700;":""}">${b.folga_dias==null?"—":b.folga_dias}</td>
+    <td class="mono">${b.dias_atraso||"—"}</td><td>${b.responsaveis?esc(b.responsaveis):'<span class="muted">—</span>'}</td>
+    <td>${b.motivos.map(m=>`<span class="rf-motivo${fortes.has(m)?" forte":""}">${esc(m)}</span>`).join("")}</td></tr>`).join("")
+    : `<tr class="empty-row"><td colspan="10">Nada em aberto neste portão.</td></tr>`;
+  if(!semRolar) $("rf-detalhe").scrollIntoView({behavior:"smooth", block:"start"});
+}
+function rfPreencherConfig(cfg){
+  $("rf-cfg-alvo").value = cfg.alvo_wbs||""; $("rf-cfg-corte").value = cfg.marco_corte_wbs||"";
+  $("rf-cfg-folga").value = cfg.folga_alerta_dias; $("rf-cfg-semanas").value = cfg.janela_ritmo_semanas;
+  $("rf-cfg-portoes").innerHTML = "";
+  (cfg.portoes||[]).forEach(rfLinhaPortao);
+}
+function rfLinhaPortao(p){
+  const div = document.createElement("div");
+  div.className = "rf-cfg-linha"; div.style.cssText = "display:flex;gap:8px;align-items:center;margin-bottom:6px;flex-wrap:wrap;";
+  div.innerHTML = `<input type="hidden" data-f="chave" value="${esc(p.chave||"")}">
+    <input type="text" data-f="nome" placeholder="Nome do portão" style="width:260px;" value="${esc(p.nome||"")}">
+    <input type="text" data-f="prefixos" placeholder="Prefixos WBS (8, 6, 5.5…)" style="flex:1;min-width:220px;" value="${esc((p.prefixos||[]).join(", "))}">
+    <label style="font-size:12px;"><input type="checkbox" data-f="usa_ritmo" ${p.usa_ritmo!==false?"checked":""}> usar ritmo</label>
+    <button type="button" class="btn ghost small" data-f="remover">Remover</button>`;
+  div.querySelector('[data-f="remover"]').addEventListener("click", ()=>div.remove());
+  $("rf-cfg-portoes").appendChild(div);
+}
+document.addEventListener("DOMContentLoaded", ()=>{
+  $("rf-cfg-add").addEventListener("click", ()=>rfLinhaPortao({usa_ritmo:true}));
+  $("rf-cfg-salvar").addEventListener("click", async ()=>{
+    const portoes = [...document.querySelectorAll("#rf-cfg-portoes .rf-cfg-linha")].map(d=>({
+      chave: d.querySelector('[data-f="chave"]').value || undefined,
+      nome: d.querySelector('[data-f="nome"]').value.trim(),
+      prefixos: d.querySelector('[data-f="prefixos"]').value.split(",").map(x=>x.trim()).filter(Boolean),
+      usa_ritmo: d.querySelector('[data-f="usa_ritmo"]').checked,
+    }));
+    const config = { alvo_wbs: $("rf-cfg-alvo").value.trim(), marco_corte_wbs: $("rf-cfg-corte").value.trim(),
+      folga_alerta_dias: Number($("rf-cfg-folga").value), janela_ritmo_semanas: Number($("rf-cfg-semanas").value), portoes };
+    try{
+      await api("/rota-folha/config", {method:"PUT", body: JSON.stringify({projeto_id: PROJETO.id, config})});
+      toast("Configuração salva."); ROTA_FOLHA_SEL = null; renderRotaFolha();
     }catch(e){}
   });
 });
