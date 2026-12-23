@@ -129,6 +129,8 @@ ATIVIDADE_FIELDS = [
     # Project/ProjectLibre) + 15 campos genéricos (uso livre, sem significado
     # pré-definido) pedidos pra poderem ser usados diretamente no Cronograma.
     "tipo_restricao", "data_restricao",
+    # Migração 056 — datas previstas pelo cliente no FollowUp (só comparação).
+    "dtini_followup", "dtfim_followup",
     "numero_1", "numero_2", "numero_3", "numero_4", "numero_5",
     "booleano_1", "booleano_2", "booleano_3", "booleano_4", "booleano_5",
     "texto_1", "texto_2", "texto_3", "texto_4", "texto_5",

@@ -189,6 +189,9 @@ FLAT_COLUNA_ALIASES = {
     "descricao": ["descricao"],
     "objetivo": ["objetivo"],
     "observacoes": ["observacoes", "observações"],
+    # Migração 056 — datas do cliente (FollowUp), ao lado das do cronograma.
+    "inicio_followup": ["inicio followup"],
+    "fim_followup": ["fim followup"],
 }
 
 STATUS_ATIVIDADE_VALIDOS = {
@@ -611,6 +614,8 @@ def _parse_linha_flat(l):
         "prioridade_txt": _texto_ou_none(l.get("prioridade")),
         "dtini_prev": parse_date(l.get("inicio_prev")),
         "dtfim_prev": parse_date(l.get("fim_prev")),
+        "dtini_followup": parse_date(l.get("inicio_followup")),
+        "dtfim_followup": parse_date(l.get("fim_followup")),
         "prazo_horas": _parse_numero_flat(l.get("esforco_prev")),
         "dtini_real": parse_date(l.get("inicio_real")),
         "dtfim_real": parse_date(l.get("fim_real")),
@@ -1361,6 +1366,9 @@ def _confirmar_flat(projeto_id, resultado):
                 campos["dtini_prev"] = l["dtini_prev"].isoformat()
             if l["dtfim_prev"] is not None:
                 campos["dtfim_prev"] = l["dtfim_prev"].isoformat()
+            for campo in ("dtini_followup", "dtfim_followup"):
+                if l[campo] is not None:
+                    campos[campo] = l[campo].isoformat()
             if l["dtini_real"] is not None:
                 campos["dtini_real"] = l["dtini_real"].isoformat()
             if l["dtfim_real"] is not None:
@@ -1475,6 +1483,9 @@ def _confirmar_flat(projeto_id, resultado):
             campos["dtini_prev"] = l["dtini_prev"].isoformat()
         if l["dtfim_prev"] is not None:
             campos["dtfim_prev"] = l["dtfim_prev"].isoformat()
+        for campo in ("dtini_followup", "dtfim_followup"):
+            if l[campo] is not None:
+                campos[campo] = l[campo].isoformat()
         if l["dtini_real"] is not None:
             campos["dtini_real"] = l["dtini_real"].isoformat()
         if l["dtfim_real"] is not None:

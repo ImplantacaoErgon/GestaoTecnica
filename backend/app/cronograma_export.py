@@ -62,9 +62,10 @@ CABECALHO = [
     "Atrasada", "Master", "Entregável", "Responsáveis",
     "Tipo de atividade elementar", "Item do TR", "Depende de",
     "Descrição", "Objetivo", "Observações",
+    "Início FollowUp", "Fim FollowUp",
 ]
 LARGURAS = [12, 36, 22, 20, 16, 11, 13, 13, 14, 13, 13, 15, 12, 10, 8, 10, 28,
-            24, 26, 30, 34, 30, 34]
+            24, 26, 30, 34, 30, 34, 15, 15]
 
 
 def _estilo_cabecalho(ws, linha, n_colunas):
@@ -165,6 +166,8 @@ def gerar_planilha_bytes(atividades, dependencias_por_atividade=None):
             a.get("descricao") or "",
             a.get("objetivo") or "",
             a.get("observacoes") or "",
+            _fmt_data_br(a.get("dtini_followup")),
+            _fmt_data_br(a.get("dtfim_followup")),
         ])
 
     _autofit(ws, LARGURAS)

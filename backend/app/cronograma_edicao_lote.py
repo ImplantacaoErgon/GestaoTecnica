@@ -223,6 +223,13 @@ def _validar_campos_simples(a, edicao_raw, prioridade_validas):
         if novo != a.get("data_restricao"):
             simples["data_restricao"] = {"atual": a.get("data_restricao"), "novo": novo}
 
+    # Migração 056 — datas do cliente (FollowUp): informativas, não cascateiam.
+    for campo in ("dtini_followup", "dtfim_followup"):
+        if campo in edicao_raw:
+            novo = edicao_raw[campo] or None
+            if novo != a.get(campo):
+                simples[campo] = {"atual": a.get(campo), "novo": novo}
+
     # 15 campos genéricos (5 numéricos, 5 booleanos, 5 de texto) — sem
     # significado pré-definido, só copiados pro resultado como os demais
     # campos simples acima (nunca entram no grafo de dependências).
@@ -464,7 +471,7 @@ def calcular(projeto_id, edicoes, status_familia_concluida, prioridade_validas,
         # conseguir comparar "novo" contra o valor ATUAL de verdade (sem essas
         # colunas, a.get(campo) sempre voltava None, fazendo a comparação de
         # "mudou" dar falso positivo/negativo errado).
-        "tipo_restricao, data_restricao, "
+        "tipo_restricao, data_restricao, dtini_followup, dtfim_followup, "
         "numero_1, numero_2, numero_3, numero_4, numero_5, "
         "booleano_1, booleano_2, booleano_3, booleano_4, booleano_5, "
         "texto_1, texto_2, texto_3, texto_4, texto_5 "
