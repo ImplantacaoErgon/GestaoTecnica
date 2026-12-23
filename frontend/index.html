@@ -2655,6 +2655,8 @@
         <div class="field"><label>Horas realizadas</label><input id="at-horas-real" type="number" step="0.5" placeholder="Horas efetivamente gastas"></div>
         <div class="field"><label>Início previsto</label><input id="at-dtini-prev" type="date" title="Preenchido junto com Horas previstas, calcula automaticamente o Fim previsto (dias úteis) se ele estiver vazio."></div>
         <div class="field"><label>Fim previsto</label><input id="at-dtfim-prev" type="date" title="Preenchido junto com Horas previstas, calcula automaticamente o Início previsto (dias úteis) se ele estiver vazio."></div>
+        <div class="field"><label>Início FollowUp</label><input id="at-dtini-followup" type="date" title="Data prevista pelo cliente no FollowUp. Só para comparação: não altera o cronograma."></div>
+        <div class="field"><label>Fim FollowUp</label><input id="at-dtfim-followup" type="date" title="Data prevista pelo cliente no FollowUp. Só para comparação: não altera o cronograma."></div>
         <div class="field"><label>Início real</label><input id="at-dtini-real" type="date"></div>
         <div class="field"><label>Fim real</label><input id="at-dtfim-real" type="date"></div>
         <div class="field full" style="display:flex;align-items:center;gap:8px;">
@@ -5016,6 +5018,9 @@ const GANTT_COLUNAS_BASE = [
   // no modal individual. Mesma convenção de toda coluna nova: nascem no fim.
   { key:"tipo_restricao",       label:"Tipo de restrição",     largura:150 },
   { key:"data_restricao",       label:"Data da restrição",     largura:110 },
+  // Migração 056 — datas do cliente (FollowUp), só para comparar com as previstas.
+  { key:"dtini_followup",       label:"Início FollowUp",       largura:110 },
+  { key:"dtfim_followup",       label:"Fim FollowUp",          largura:110 },
   { key:"numero_1",             label:"Numérico 1",            largura:90  },
   { key:"numero_2",             label:"Numérico 2",            largura:90  },
   { key:"numero_3",             label:"Numérico 3",            largura:90  },
@@ -5269,6 +5274,8 @@ function _gridCelulaHtml(a, col){
       const v = semData ? "" : (_efetivo(a, "data_restricao") || "");
       return `<input type="date" data-campo="data_restricao" value="${v}" placeholder="ND" ${dis || (semData?"disabled":"")}>`;
     }
+    case "dtini_followup": case "dtfim_followup":
+      return `<input type="date" data-campo="${col.key}" value="${_efetivo(a, col.key)||""}" ${dis}>`;
     // 15 campos genéricos (74ª rodada) — mesmo padrão de qualquer campo
     // simples da grade: _efetivo() já respeita edição pendente sozinho.
     case "numero_1": case "numero_2": case "numero_3": case "numero_4": case "numero_5": {
@@ -5433,9 +5440,9 @@ function _gridOnEdicaoCampo(id, campo, el){
     mudou = valor!==null && valor!==valorOriginal;
   } else if(campo==="dtini_prev" || campo==="dtfim_prev"){
     mudou = !!valor && valor !== (original[campo]||"");
-  } else if(campo==="data_restricao"){
+  } else if(campo==="data_restricao" || campo==="dtini_followup" || campo==="dtfim_followup"){
     valor = valor || null;
-    mudou = valor !== (original.data_restricao || null);
+    mudou = valor !== (original[campo] || null);
   } else if(campo==="etapa_id" || campo==="frente_trabalho_id" || campo==="tipo_restricao"){
     valor = valor || "";
     mudou = valor !== (original[campo]||"");
@@ -9955,6 +9962,8 @@ function openAtividadeModal(atividade){
   $("at-horas-real").value = atividade?.horas_realizadas ?? "";
   $("at-dtini-prev").value = atividade?.dtini_prev || "";
   $("at-dtfim-prev").value = atividade?.dtfim_prev || "";
+  $("at-dtini-followup").value = atividade?.dtini_followup || "";
+  $("at-dtfim-followup").value = atividade?.dtfim_followup || "";
   $("at-dtini-real").value = atividade?.dtini_real || "";
   $("at-dtfim-real").value = atividade?.dtfim_real || "";
   $("at-data-fixada").checked = !!atividade?.data_execucao_fixada;
@@ -10020,6 +10029,7 @@ async function saveAtividade(){
     eh_atividade_master: $("at-master").checked, eh_entregavel: $("at-entregavel").checked,
     horas_realizadas: $("at-horas-real").value ? Number($("at-horas-real").value) : null,
     dtini_prev: $("at-dtini-prev").value || null, dtfim_prev: $("at-dtfim-prev").value || null,
+    dtini_followup: $("at-dtini-followup").value || null, dtfim_followup: $("at-dtfim-followup").value || null,
     dtini_real: $("at-dtini-real").value || null, dtfim_real: $("at-dtfim-real").value || null,
     data_execucao_fixada: $("at-data-fixada").checked,
     tipo_restricao: $("at-tipo-restricao").value,
@@ -11884,6 +11894,8 @@ function descreverOutrasAlteracoesLote(item){
   if("requisito_tr_id" in s) partes.push(`Item do TR: ${esc(rotuloRequisitoLote(s.requisito_tr_id.atual))} → ${esc(rotuloRequisitoLote(s.requisito_tr_id.novo))}`);
   if("prioridade" in s) partes.push(`Prioridade: ${esc(s.prioridade.atual||"—")} → ${esc(s.prioridade.novo||"—")}`);
   if("horas_realizadas" in s) partes.push(`Horas realizadas: ${s.horas_realizadas.atual??"—"}h → ${s.horas_realizadas.novo??"—"}h`);
+  if("dtini_followup" in s) partes.push(`Início FollowUp: ${fmtDate(s.dtini_followup.atual)} → ${fmtDate(s.dtini_followup.novo)}`);
+  if("dtfim_followup" in s) partes.push(`Fim FollowUp: ${fmtDate(s.dtfim_followup.atual)} → ${fmtDate(s.dtfim_followup.novo)}`);
   if("descricao" in s) partes.push(`Descrição alterada`);
   if("objetivo" in s) partes.push(`Objetivo alterado`);
   if("observacoes" in s) partes.push(`Observações alteradas`);

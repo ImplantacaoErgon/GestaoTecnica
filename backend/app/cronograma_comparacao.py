@@ -90,9 +90,11 @@ COLUNAS = [
     ("Descrição", lambda a, deps: a.get("descricao") or ""),
     ("Objetivo", lambda a, deps: a.get("objetivo") or ""),
     ("Observações", lambda a, deps: a.get("observacoes") or ""),
+    ("Início FollowUp", lambda a, deps: _fmt_data_br(a.get("dtini_followup"))),
+    ("Fim FollowUp", lambda a, deps: _fmt_data_br(a.get("dtfim_followup"))),
 ]
 LARGURAS = [12, 36, 22, 20, 16, 11, 13, 13, 14, 13, 13, 15, 12, 8, 10, 28,
-            24, 26, 30, 34, 30, 34]
+            24, 26, 30, 34, 30, 34, 15, 15]
 
 
 def _fmt_datahora_br(d):
