@@ -1,6 +1,6 @@
 """
 Rota para a folha definitiva — previsão de conclusão da atividade-alvo (por
-padrão o WBS 11.05, "Processamento da Folha Definitiva") a partir dos seus
+padrão a "Processamento da Folha Definitiva", localizada pelo nome) a partir dos seus
 PORTÕES (pré-requisitos), com a lista do que está travando cada um.
 
 Pedido do usuário (verbatim):
@@ -21,7 +21,7 @@ Definitiva:
    O fechamento de um portão é o maior Fim projetado entre as suas atividades.
    Como o cronograma importado não liga os portões à atividade-alvo, este
    módulo cria LIGAÇÕES VIRTUAIS "folhas do portão -> marco de corte" (por
-   padrão o Go Live, 11.01: os portões precisam estar fechados antes dele) e
+   padrão o Go Live: os portões precisam estar fechados antes dele) e
    avisa disso na tela, em vez de fingir que a rede está completa.
    A folga de cada atividade é a folga total contra o prazo do marco de corte
    (passada de trás pra frente, CPM clássico), em dias úteis.
@@ -37,9 +37,18 @@ Definitiva:
 Atividade "pai" (tem filhas por atividade_pai_id OU por código WBS, porque o
 cronograma importado do MS Project só tem a hierarquia no codigo_wbs) não
 conta: só folhas, como no resto do sistema (migração 038).
+
+Configuração x cronograma reimportado: a configuração guarda códigos WBS, e uma
+reimportação pode renumerar tudo. Por isso sugerir_config() localiza alvo, marco
+e portões pelo NOME das atividades. A sugestão é usada quando não há nada salvo
+ou quando o alvo salvo não existe mais (com aviso na tela, sem gravar nada). Ao
+salvar, os nomes ficam guardados junto com os códigos, para avisar quando um
+código passa a apontar para outra atividade.
 """
 import json
 import random
+import re
+import unicodedata
 from datetime import date, timedelta
 
 import networkx as nx
@@ -48,20 +57,22 @@ from . import db
 from .cpm import _dur_dias, _business_day_offset, dias_uteis_entre
 from .relatorio_executivo import STATUS_FAMILIA_CONCLUIDA, _parse_data
 
+# Último recurso, para quando a sugestão pelo nome não encontra as atividades.
+# Códigos do cronograma do ERGON PCR importado em 28/12/2026.
 CONFIG_PADRAO = {
-    "alvo_wbs": "11.05",
-    "marco_corte_wbs": "11.01",
+    "alvo_wbs": "14.4",
+    "marco_corte_wbs": "14",
     "folga_alerta_dias": 10,
     "janela_ritmo_semanas": 12,
     "portoes": [
         {"chave": "folha", "nome": "Folha 100% programada e homologada",
          "prefixos": ["8"], "usa_ritmo": True},
         {"chave": "integracoes", "nome": "Todas as integrações homologadas",
-         "prefixos": ["6"], "usa_ritmo": True},
+         "prefixos": ["7.1", "7.2", "7.3", "7.4", "7.5", "7.6", "7.7", "7.8"], "usa_ritmo": True},
         {"chave": "customizacoes", "nome": "Todas as customizações homologadas",
-         "prefixos": ["5.4.01", "5.5", "5.6", "5.7", "5.8", "5.9", "5.10", "5.11"], "usa_ritmo": True},
+         "prefixos": ["6"], "usa_ritmo": True},
         {"chave": "paralelo", "nome": "Pelo menos 1 paralelo realizado",
-         "prefixos": ["10.04.01", "10.04.02", "10.04.03", "10.04.04", "10.04.05"], "usa_ritmo": False},
+         "prefixos": ["13.1", "13.2", "13.3", "13.4", "13.5"], "usa_ritmo": False},
     ],
 }
 
@@ -77,18 +88,142 @@ class RotaFolhaError(Exception):
 
 
 # --------------------------------------------------------------- configuração
-def carregar_config(projeto_id):
-    """Config salva do projeto (tabela rota_folha_config, migração 055) ou a
-    padrão. Se a migração ainda não foi aplicada, segue com a padrão."""
+def _config_salva(projeto_id):
+    """Config gravada (tabela rota_folha_config, migração 055) ou None. Se a
+    migração ainda não foi aplicada, é como não haver nada salvo."""
     try:
         row = db.fetch_one(f"SELECT config FROM rota_folha_config WHERE projeto_id = {db.q(projeto_id)}")
     except db.DbError:
-        row = None
+        return None
+    if not row or not row.get("config"):
+        return None
+    salvo = row["config"] if isinstance(row["config"], dict) else json.loads(row["config"])
     cfg = json.loads(json.dumps(CONFIG_PADRAO))
-    if row and row.get("config"):
-        salvo = row["config"] if isinstance(row["config"], dict) else json.loads(row["config"])
-        cfg.update({k: v for k, v in salvo.items() if k in CONFIG_PADRAO})
+    cfg.update({k: v for k, v in salvo.items() if k in CONFIG_PADRAO or k == "nomes"})
     return cfg
+
+
+def _nome_base(nome):
+    """Nome sem acento, em minúsculas e sem o código do começo
+    ("110.01.4 - Processamento…" -> "processamento…")."""
+    s = unicodedata.normalize("NFKD", nome or "").encode("ascii", "ignore").decode().lower()
+    return re.sub(r"\s+", " ", re.sub(r"^[\d.,\s-]+", "", s)).strip()
+
+
+def _ordem_wbs(w):
+    return [int(x) if x.isdigit() else 0 for x in w.split(".")]
+
+
+def _indice_wbs(atividades):
+    indice = {}
+    for a in atividades:
+        w = _norm_wbs(a.get("codigo_wbs"))
+        if w:
+            indice.setdefault(w, a)
+    return indice
+
+
+def sugerir_config(atividades):
+    """Localiza alvo, marco de corte e portões pelo NOME das atividades, para
+    não depender da numeração WBS. Devolve (config, nomes dos portões padrão não
+    localizados), ou (None, []) se o alvo ou todos os portões faltarem."""
+    ativas = [a for a in atividades if a.get("status") != "Cancelada"]
+    nomes = {w: _nome_base(a["nome"]) for w, a in _indice_wbs(ativas).items()}
+    ordem = sorted(nomes, key=lambda w: (w.count("."), _ordem_wbs(w)))
+
+    # "pro" e não "processamento": o nome já veio digitado como "Proessamento"
+    alvo = next((w for w in ordem if re.match(r"pro\w*mento da folha definitiva", nomes[w])), None)
+    if not alvo:
+        return None, []
+    go_live = [w for w in ordem if re.match(r"go ?live\b", nomes[w])]
+    corte = next((w for w in go_live if _casa_prefixo(alvo, w)), go_live[0] if go_live else "")
+
+    def ramo(padrao):
+        raiz = next((w for w in ordem if "." not in w and re.match(padrao, nomes[w])), None)
+        if not raiz:
+            return []
+        filhas = [w for w in ordem if w.startswith(raiz + ".") and w.count(".") == 1]
+        fora = [w for w in filhas if nomes[w].startswith("treinamento")]
+        # treinamento pendurado no ramo não é pré-requisito: lista só as irmãs
+        return [w for w in filhas if w not in fora] if fora else [raiz]
+
+    paralelo = [w for w in ordem if re.search(r"\bparalelo 1\b", nomes[w])]
+    achados = {
+        "folha": ramo(r"folha de pagamento"),
+        "integracoes": ramo(r"integrac"),
+        "customizacoes": ramo(r"customizac"),
+        "paralelo": [w for w in paralelo if not any(w != x and _casa_prefixo(w, x) for x in paralelo)],
+    }
+    cfg = json.loads(json.dumps(CONFIG_PADRAO))
+    cfg.update(alvo_wbs=alvo, marco_corte_wbs=corte)
+    faltando = [p["nome"] for p in cfg["portoes"] if not achados[p["chave"]]]
+    cfg["portoes"] = [{**p, "prefixos": achados[p["chave"]]} for p in cfg["portoes"] if achados[p["chave"]]]
+    return (cfg, faltando) if cfg["portoes"] else (None, [])
+
+
+def _codigos_config(cfg):
+    codigos = [cfg.get("alvo_wbs"), cfg.get("marco_corte_wbs")]
+    for p in cfg["portoes"]:
+        codigos += p["prefixos"]
+    return [c for c in dict.fromkeys(_norm_wbs(c).rstrip(".") for c in codigos) if c]
+
+
+def resolver_config(projeto_id, atividades):
+    """Configuração a usar no cálculo. Devolve {config, origem, sugerida, avisos}:
+      - origem "salva": a gravada, com avisos se algum código não bate mais;
+      - origem "sugerida": nada salvo, ou o alvo salvo não existe mais (sinal de
+        que o cronograma foi renumerado e os outros códigos também não valem);
+      - origem "padrao": nem salva utilizável nem sugestão possível."""
+    salva = _config_salva(projeto_id)
+    sugerida, faltando = sugerir_config(atividades)
+    por_wbs = _indice_wbs(atividades)
+    avisos = []
+    if salva and sugerida:
+        for k in ("folga_alerta_dias", "janela_ritmo_semanas"):
+            sugerida[k] = salva[k]
+
+    if salva and (_norm_wbs(salva["alvo_wbs"]) in por_wbs or not sugerida):
+        nomes = salva.pop("nomes", None) or {}
+        mudaram = [f"{c} era “{nomes[c]}” e agora é “{por_wbs[c]['nome']}”" for c in _codigos_config(salva)
+                   if c in nomes and c in por_wbs and _nome_base(nomes[c]) != _nome_base(por_wbs[c]["nome"])]
+        if mudaram:
+            avisos.append("Códigos da configuração salva apontam agora para outra atividade: "
+                          + "; ".join(mudaram[:5]) + ". Confira a configuração dos portões.")
+        corte = salva.get("marco_corte_wbs")
+        if corte and _norm_wbs(corte) not in por_wbs:
+            avisos.append(f"O marco de corte {corte} não existe no cronograma; a própria atividade-alvo está sendo "
+                          "usada como prazo dos portões.")
+        return {"config": salva, "origem": "salva", "sugerida": sugerida, "avisos": avisos}
+
+    if not sugerida:
+        return {"config": json.loads(json.dumps(CONFIG_PADRAO)), "origem": "padrao", "sugerida": None, "avisos": []}
+
+    if salva:
+        avisos.append(
+            f"A configuração salva usa a atividade-alvo {salva['alvo_wbs']}, que não existe mais no cronograma "
+            "(provavelmente renumerado). O painel localizou alvo, marco e portões pelo nome das atividades. "
+            "Confira em “Configuração dos portões” e salve para confirmar.")
+        chaves = {p["chave"] for p in CONFIG_PADRAO["portoes"]}
+        proprios = [p["nome"] for p in salva["portoes"] if p.get("chave") not in chaves]
+        if proprios:
+            avisos.append("Portões criados por você não foram localizados pelo nome e ficaram de fora: "
+                          + ", ".join(proprios) + ".")
+    if faltando:
+        avisos.append("Portões não localizados pelo nome e fora do cálculo: " + ", ".join(faltando) + ".")
+    if not sugerida["marco_corte_wbs"]:
+        avisos.append("Marco de corte (Go Live) não localizado pelo nome; a própria atividade-alvo está sendo "
+                      "usada como prazo dos portões.")
+    return {"config": sugerida, "origem": "sugerida", "sugerida": sugerida, "avisos": avisos}
+
+
+def _atividades_para_config(projeto_id):
+    return db.fetch_all(f"SELECT codigo_wbs, nome, status FROM atividades WHERE projeto_id = {db.q(projeto_id)}")
+
+
+def carregar_config(projeto_id):
+    """Configuração em uso no projeto, para a tela preencher o formulário mesmo
+    quando o cálculo falha. Mesmo formato de resolver_config()."""
+    return resolver_config(projeto_id, _atividades_para_config(projeto_id))
 
 
 def validar_config(cfg):
@@ -126,6 +261,12 @@ def validar_config(cfg):
 
 def salvar_config(projeto_id, cfg):
     cfg = validar_config(cfg)
+    por_wbs = _indice_wbs(_atividades_para_config(projeto_id))
+    for k, rotulo in (("alvo_wbs", "Atividade-alvo"), ("marco_corte_wbs", "Marco de corte")):
+        if cfg[k] and _norm_wbs(cfg[k]) not in por_wbs:
+            raise RotaFolhaError(f"{rotulo}: não há atividade com o código WBS {cfg[k]} no cronograma.")
+    # nomes de hoje, para perceber depois se um código mudou de dono
+    cfg["nomes"] = {c: por_wbs[c]["nome"] for c in _codigos_config(cfg) if c in por_wbs}
     db.execute(
         "INSERT INTO rota_folha_config (projeto_id, config, atualizado_em) "
         f"VALUES ({db.q(projeto_id)}, {db.q(json.dumps(cfg, ensure_ascii=False))}::jsonb, now()) "
@@ -336,7 +477,6 @@ def calcular(projeto_id, hoje=None):
     projeto = db.fetch_one(f"SELECT * FROM projetos WHERE id = {db.q(projeto_id)}")
     if not projeto:
         raise RotaFolhaError("Projeto não encontrado.")
-    cfg = carregar_config(projeto_id)
     horas_dia_util = float(projeto.get("horas_dia_util") or 8.0)
     excecoes = db.fetch_all(
         f"SELECT data FROM calendario_util WHERE projeto_id = {db.q(projeto_id)} AND util = FALSE")
@@ -353,17 +493,18 @@ def calcular(projeto_id, hoje=None):
     """)
     if not atividades:
         raise RotaFolhaError("Projeto sem atividades no cronograma.")
+    resolvida = resolver_config(projeto_id, atividades)
+    cfg = resolvida["config"]
     by_id = {a["id"]: a for a in atividades}
     for a in atividades:
         a["_wbs"] = _norm_wbs(a.get("codigo_wbs"))
-    by_wbs = {}
-    for a in atividades:
-        if a["_wbs"]:
-            by_wbs.setdefault(a["_wbs"], a)
+    by_wbs = _indice_wbs(atividades)
 
     alvo = by_wbs.get(_norm_wbs(cfg["alvo_wbs"]))
     if not alvo:
-        raise RotaFolhaError(f"Atividade-alvo com WBS {cfg['alvo_wbs']} não encontrada no cronograma.")
+        raise RotaFolhaError(f"Atividade-alvo com WBS {cfg['alvo_wbs']} não encontrada no cronograma, e "
+                             "nenhuma atividade chamada “Processamento da Folha Definitiva” foi localizada. "
+                             "Informe o código em “Configuração dos portões”.")
     corte = by_wbs.get(_norm_wbs(cfg.get("marco_corte_wbs"))) if cfg.get("marco_corte_wbs") else None
     corte = corte or alvo
 
@@ -649,7 +790,7 @@ def calcular(projeto_id, hoje=None):
     gargalo_ritmo = max((rp for rp in resultado_portoes if rp["total"]), key=chave_p50, default=None)
 
     # ------------------------------------------------------------ alertas
-    alertas = []
+    alertas = [{"tipo": "config", "texto": t} for t in resolvida["avisos"]]
     if alvo_sem_pred:
         alertas.append({"tipo": "rede", "texto":
             f"A atividade-alvo ({alvo.get('codigo_wbs')}) não tem predecessoras no cronograma. "
@@ -687,6 +828,8 @@ def calcular(projeto_id, hoje=None):
         "gerado_em": hoje.isoformat(),
         "ultima_atualizacao_cronograma": ultima_atualizacao,
         "config": cfg,
+        "config_origem": resolvida["origem"],
+        "config_sugerida": resolvida["sugerida"],
         "alvo": {
             "id": alvo["id"], "codigo_wbs": alvo.get("codigo_wbs"), "nome": alvo["nome"],
             "fim_planejado": alvo_fim_plan.isoformat(),
