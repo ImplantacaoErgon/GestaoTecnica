@@ -1412,16 +1412,22 @@
   <section class="view" id="view-critico">
     <h2 class="view-title">Caminho crítico</h2>
     <div class="view-sub">
-      Calculado pelo método CPM a partir das durações e dependências cadastradas — mostra a sequência que define a duração mínima do projeto.
-      Datas aqui são teóricas (início do projeto + dependências); as datas operacionais do dia a dia continuam sendo as previstas em cada atividade.
+      Escolha a atividade ★ Master (a meta). O caminho crítico dela é a sequência de atividades em aberto que, se atrasar, atrasa a conclusão da Master.
+      Cada Master tem o seu caminho. As datas são as previstas no cronograma.
     </div>
-    <div style="margin-bottom:14px;display:flex;gap:10px;align-items:center;">
-      <button class="btn" id="btn-recalcular-cpm">Recalcular caminho crítico</button>
-      <span class="muted" id="cpm-status"></span>
+    <div class="filters">
+      <div><label for="critico-master" style="margin-right:6px;">Atividade Master</label><select id="critico-master" style="min-width:340px;"></select></div>
+      <button class="btn" id="btn-recalcular-cpm" disabled>Calcular caminho crítico</button>
+      <label style="display:flex;align-items:center;gap:6px;margin:0;"><input type="checkbox" id="critico-todas" style="width:auto;"> Mostrar também as que têm folga</label>
     </div>
-    <div class="table-wrap">
+    <div class="muted" id="cpm-status" style="margin-bottom:10px;"></div>
+    <div id="critico-aviso" class="rf-alerta" style="margin-bottom:12px;" hidden></div>
+    <div class="table-wrap" id="critico-tabela" hidden>
       <table>
-        <thead><tr><th>Código</th><th>Atividade</th><th>Frente</th><th>Início (dia)</th><th>Fim (dia)</th><th>Data início</th><th>Data fim</th><th>Folga</th></tr></thead>
+        <thead><tr><th>Código</th><th>Atividade</th><th>Frente</th><th>%</th><th>Início previsto</th><th>Fim previsto</th>
+          <th title="Fim previsto, ou a nova data quando a atividade está vencida ou foi empurrada por uma predecessora">Fim esperado</th>
+          <th title="Última data em que a atividade pode terminar sem atrasar a Master">Pode terminar até</th>
+          <th title="Dias úteis entre o fim esperado e o limite. Zero: qualquer atraso atinge a Master. Negativa: já atrasa.">Folga (dias úteis)</th></tr></thead>
         <tbody id="critico-tbody"></tbody>
       </table>
     </div>
@@ -2641,7 +2647,7 @@
         <div class="field"><label>% concluído</label><input id="at-percentual" type="number" min="0" max="100"></div>
         <div class="field full" style="display:flex;align-items:center;gap:8px;">
           <input type="checkbox" id="at-master" style="width:auto;">
-          <label for="at-master" style="margin:0;" title="Entregável mestre do projeto (ex: Folha definitiva) — usado pelo Relatório Executivo (IA) do Dashboard para calcular previsão de conclusão.">
+          <label for="at-master" style="margin:0;" title="Entregável mestre do projeto (ex: Folha definitiva) — usado pelo Caminho Crítico (um caminho por Master) e pelo Relatório Executivo (IA) do Dashboard para calcular previsão de conclusão.">
             ★ Atividade master (entregável mestre do projeto — usada na previsão do Relatório Executivo)
           </label>
         </div>
@@ -7398,27 +7404,70 @@ function renderHorasPorRecurso(){
 }
 
 // ================= CAMINHO CRÍTICO =================
-async function loadCaminhoCritico(){
-  $("cpm-status").textContent = "Carregando…";
-  const rows = await api(`/cpm/caminho-critico?projeto_id=${PROJETO.id}`);
-  if(!rows.length){ $("cpm-status").textContent = "Caminho crítico ainda não calculado — clique em Recalcular."; }
-  else { $("cpm-status").textContent = `${rows.length} atividades no caminho crítico.`; }
-  $("critico-tbody").innerHTML = rows.length ? rows.sort((a,b)=>a.cpm_es_dias-b.cpm_es_dias).map(r=>`
-    <tr><td class="mono">${esc(r.codigo_wbs||"—")}</td><td>${esc(r.nome)}</td><td>${esc(r.frente_nome)}</td>
-    <td class="mono">${r.cpm_es_dias}</td><td class="mono">${r.cpm_ef_dias}</td>
-    <td class="mono">${fmtDate(r.cpm_es_data)}</td><td class="mono">${fmtDate(r.cpm_ef_data)}</td>
-    <td class="mono">${r.cpm_folga_dias}</td></tr>`).join("")
-    : `<tr class="empty-row"><td colspan="8">Nada calculado ainda.</td></tr>`;
+// Sempre calculado para uma atividade ★ Master — backend/app/caminho_critico.py.
+let CRITICO = null;
+function loadCaminhoCritico(){
+  const sel = $("critico-master"), anterior = sel.value;
+  const masters = ATIVIDADES.filter(a=>a.eh_atividade_master)
+    .sort((a,b)=>(a.codigo_wbs||"").localeCompare(b.codigo_wbs||"", undefined, {numeric:true}));
+  sel.innerHTML = `<option value="">Selecione a atividade Master…</option>` +
+    masters.map(m=>`<option value="${m.id}">${esc(m.codigo_wbs||"—")} · ${esc(m.nome)}</option>`).join("");
+  sel.value = masters.some(m=>m.id===anterior) ? anterior : "";
+  if(!masters.length) limparCaminhoCritico("Nenhuma atividade está marcada como ★ Master. Abra a atividade no Cronograma, marque “Atividade master” e volte aqui.");
+  else trocarMasterCritico();
 }
-$("btn-recalcular-cpm")?.addEventListener?.("click", null);
+function limparCaminhoCritico(msg){
+  CRITICO = null;
+  $("btn-recalcular-cpm").disabled = !$("critico-master").value;
+  $("cpm-status").textContent = msg; $("critico-aviso").hidden = true; $("critico-tabela").hidden = true;
+}
+async function trocarMasterCritico(){
+  const master = $("critico-master").value;
+  if(!master) return limparCaminhoCritico("Informe uma atividade Master para ver o caminho crítico dela.");
+  limparCaminhoCritico("Calculando…");
+  try{
+    const r = await api(`/cpm/caminho-critico?projeto_id=${PROJETO.id}&master_id=${master}`);
+    if($("critico-master").value === master) renderCaminhoCritico(r);
+  }catch(e){ if($("critico-master").value === master) limparCaminhoCritico(e.message); }
+}
+function renderCaminhoCritico(r){
+  CRITICO = r;
+  const m = r.master;
+  if(r.master_concluida){ limparCaminhoCritico(`${m.codigo_wbs||""} ${m.nome} já está concluída: não há caminho crítico.`); return; }
+  $("cpm-status").innerHTML = `<b>${r.total_criticas}</b> atividades no caminho crítico, de ${r.atividades.length} em aberto na rede da Master. `
+    + `Conclusão prevista da Master: <b>${fmtDate(m.fim_previsto)}</b>`
+    + (r.atraso_dias > 0 ? `, esperada em <b style="color:var(--danger);">${fmtDate(r.fim_esperado)}</b> (${r.atraso_dias} dias úteis depois).` : ".")
+    + (r.folga_corte > 0 ? ` Nenhuma antecessora está com folga zero; a cadeia mais apertada tem ${r.folga_corte} dias úteis.` : "");
+  const fora = r.sem_ligacao, total = fora.reduce((s,x)=>s+x.atividades, 0);
+  $("critico-aviso").hidden = !total && !r.ciclos_ignorados;
+  $("critico-aviso").innerHTML = (total ? `<b>${total} atividades em aberto, previstas para até a data da Master, não têm dependência que chegue até ela.</b> `
+    + `Um atraso nelas não aparece neste cálculo: ${fora.map(x=>`${esc(x.nome)} (${x.atividades})`).join("; ")}. ` : "")
+    + (r.ciclos_ignorados ? `${r.ciclos_ignorados} dependência(s) em ciclo foram ignoradas.` : "");
+  const linhas = $("critico-todas").checked ? r.atividades : r.atividades.filter(a=>a.critica);
+  $("critico-tabela").hidden = false;
+  $("critico-tbody").innerHTML = linhas.map(a=>`
+    <tr class="clickable" data-id="${a.id}"><td class="mono">${esc(a.codigo_wbs||"—")}</td><td>${a.eh_master?"★ ":""}${esc(a.nome)}</td>
+    <td>${esc(a.frente_nome||"—")}</td><td class="mono">${a.percentual_concluido}%</td>
+    <td class="mono">${fmtDate(a.inicio_previsto)}</td><td class="mono">${fmtDate(a.fim_previsto)}</td>
+    <td class="mono"${a.deslocada?` style="color:var(--danger);"`:""}>${fmtDate(a.fim_esperado)}</td><td class="mono">${fmtDate(a.fim_limite)}</td>
+    <td class="mono">${a.critica ? pill(String(a.folga_dias), a.folga_dias<0?"danger":"warn") : a.folga_dias}</td></tr>`).join("");
+  $("critico-tbody").querySelectorAll("tr[data-id]").forEach(tr=>tr.addEventListener("click", ()=>{
+    const a = byId(ATIVIDADES, tr.dataset.id); if(a){ goToView("cronograma"); openAtividadeModal(a); }
+  }));
+}
 document.addEventListener("DOMContentLoaded", ()=>{
+  $("critico-master").addEventListener("change", trocarMasterCritico);
+  $("critico-todas").addEventListener("change", ()=>{ if(CRITICO) renderCaminhoCritico(CRITICO); });
   $("btn-recalcular-cpm").addEventListener("click", async ()=>{
-    $("cpm-status").textContent = "Calculando…";
+    const master = $("critico-master").value;
+    if(!master){ toast("Informe a atividade Master."); return; }
+    $("btn-recalcular-cpm").disabled = true;
     try{
-      const r = await api("/cpm/recalcular", {method:"POST", body: JSON.stringify({projeto_id: PROJETO.id})});
-      toast(`Caminho crítico recalculado: ${r.caminho_critico.length} atividades críticas, duração ${r.duracao_projeto_dias_uteis} dias úteis.`);
-      await loadAtividades(); renderCronograma(); renderDashboard(); renderVisaoExecutiva(); loadCaminhoCritico();
-    }catch(e){}
+      const r = await api("/cpm/recalcular", {method:"POST", body: JSON.stringify({projeto_id: PROJETO.id, master_id: master})});
+      toast(r.master_concluida ? "A Master já está concluída." : `Caminho crítico calculado: ${r.total_criticas} atividades. Gantt e Dashboard atualizados.`);
+      await loadAtividades(); renderCronograma(); renderDashboard(); renderVisaoExecutiva();
+      if($("critico-master").value === master) renderCaminhoCritico(r);
+    }catch(e){} finally{ $("btn-recalcular-cpm").disabled = !$("critico-master").value; }
   });
 });
 

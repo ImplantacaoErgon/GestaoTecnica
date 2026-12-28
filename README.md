@@ -322,19 +322,26 @@ Três views prontas para relatório: `vw_atividades_atrasadas`,
 
 ## Caminho crítico (CPM)
 
-`POST /api/cpm/recalcular` (botão "Recalcular caminho crítico" na aba
-correspondente) percorre o grafo de dependências, calcula early/late
-start/finish e folga de cada atividade (`backend/app/cpm.py`, usa
-`networkx`), e grava o resultado nas colunas `cpm_*` de `atividades`.
-Suporta dependências Fim-Início (FS) integralmente; SS/FF/SF são calculadas
-por aproximação — reveja manualmente redes com muitas dependências desses
-tipos.
+O caminho crítico é sempre calculado para uma atividade **★ Master** (campo
+`eh_atividade_master`, marcado no cadastro da atividade). Cada Master tem o seu
+caminho. Regras em `backend/app/caminho_critico.py`:
 
-As datas do CPM são **teóricas** (início do projeto + encadeamento das
-durações) — mostram o prazo mínimo possível dado o que foi cadastrado. As
-datas do dia a dia (que aparecem no cronograma e nos filtros de
-semana/mês/trimestre) continuam sendo `dtini_prev`/`dtfim_prev`, que você
-ajusta manualmente considerando disponibilidade de equipe, férias etc.
+- Entram só as atividades em aberto das quais a Master depende, direta ou
+  indiretamente. Dependência ligada a um grupo vale para as atividades dele.
+- As datas são as previstas no cronograma. Uma atividade só é deslocada quando
+  venceu sem ser concluída (passa a contar de hoje) ou quando uma predecessora
+  termina depois do previsto.
+- De trás para frente, a partir do Fim previsto da Master, sai a última data em
+  que cada atividade pode terminar. A folga é a diferença em dias úteis; folga
+  zero ou negativa é crítica. Se nenhuma antecessora chega a zero, vale a cadeia
+  de menor folga.
+- A tela avisa quantas atividades em aberto não têm dependência que chegue até a
+  Master: um atraso nelas não aparece no cálculo.
+
+`GET /api/cpm/caminho-critico?projeto_id=&master_id=` calcula sem gravar.
+`POST /api/cpm/recalcular` (`projeto_id` e `master_id` obrigatórios) também
+atualiza as colunas `cpm_*` de `atividades`, usadas pelo Gantt, Dashboard,
+relatórios e exportação XML, com a união dos caminhos de todas as Masters.
 
 ## O que a interface cobre hoje
 
@@ -342,7 +349,7 @@ ajusta manualmente considerando disponibilidade de equipe, férias etc.
 - **Cadastro do projeto** — na primeira vez que o site abre sem nenhum projeto no banco, ele pede o cadastro completo (sigla, nome, instituição, fiscal, gestor, gerentes de projeto do cliente e da Consultoria, líder da Consultoria, datas de abertura/início previsto/início real, prazo total em meses, jornada padrão) antes de liberar o resto da navegação. Depois de criado, os dados ficam acessíveis a qualquer momento pelo botão **⚙ Dados do projeto** no topo da tela, inclusive para anexar arquivos ao projeto (ex: o próprio Termo de Referência, contrato).
 - **Dashboard** — KPIs gerais, progresso por frente, próximos marcos, atividades atrasadas, alerta de atividades Urgente/Alta sem responsável ou sem prazo, relatório de horas por responsável (ver seções **Horas previstas x realizadas** e **Alertas de prioridade sem dono/prazo** abaixo), botão **"↻ Atualizar"** para recarregar os números sem precisar dar F5 na página inteira, e o botão **"🧠 Gerar Relatório Executivo (IA)"** (ver seção **Relatório Executivo (IA)** abaixo).
 - **Cronograma** — Gantt + tabela, filtros por período (semana/mês/trimestre ou datas), etapa, frente, status, **Responsável Consultoria** e **Responsável cliente** (dois campos separados — ver seção **Configurações** abaixo); cadastro de atividades com dependências, requisitos vinculados, anexos, **horas previstas/realizadas**, e a marcação **★ Atividade master** (usada pelo Relatório Executivo (IA) do Dashboard — ver seção dedicada). No formulário de atividade, Etapa e Frente de Trabalho aparecem primeiro, antes dos demais campos, já que definem onde a atividade se encaixa na estrutura do projeto.
-- **Caminho crítico** — lista calculada via CPM, com botão de recálculo.
+- **Caminho crítico** — por atividade ★ Master: a sequência que, se atrasar, atrasa a meta escolhida.
 - **Requisitos do TR** — a mesma gestão do protótipo anterior, agora em Postgres, com filtros (inclusive por tipo Funcional/Não Funcional) e vínculo a atividades. Além do **cadastro manual** e da **importação por planilha CSV** (botão "Importar CSV" — há um botão "Baixar modelo CSV" ao lado com as colunas esperadas), dá para **importar direto do documento do Termo de Referência** (botão "Importar do TR (documento)") — ver seção dedicada abaixo. Reimportar (CSV ou documento) com um código já existente **atualiza** o requisito em vez de duplicar.
 - **Riscos & Marcos** — leitura rápida (edição via API por enquanto — ver backlog abaixo).
 - **Configurações** — cadastros base do projeto, com CRUD completo pela própria interface (antes só dava pra criar via SQL direto): Responsáveis, Etapas, Frentes de Trabalho, Tipos de Atividade Elementar, **Usuários** (edição/desativação — a criação em si é pelo autocadastro, ver **Login e cadastro de usuários**) e **Parâmetros** (logo, nome da empresa e tema da página — ver seção dedicada abaixo). Ver seção dedicada abaixo.
@@ -733,10 +740,9 @@ O relatório também lista, para cada atividade master, se ela depende
 sinal de risco mais concreto que existe num cronograma, porque só se
 resolve com uma decisão humana, não com mais prazo.
 
-Essa reprojeção é independente da tela **Caminho Crítico**: aquela é
-calculada só a partir da duração planejada (nunca reage a atrasos já
-ocorridos); esta reage ao que já aconteceu de verdade no cronograma. As
-duas responderem coisas diferentes é intencional.
+Essa reprojeção é independente da tela **Caminho Crítico**: aquela parte das
+datas previstas e só desloca o que venceu ou foi empurrado; esta extrapola o
+ritmo de execução. As duas podem dar datas diferentes.
 
 ### Formato de saída
 
