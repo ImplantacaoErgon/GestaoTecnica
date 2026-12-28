@@ -12,7 +12,7 @@ from datetime import datetime, date, timedelta
 
 from flask import Flask, request, jsonify, send_from_directory, send_file, abort, session
 
-from . import db, cpm, tr_parser, cronograma_import, cronograma_versoes, cronograma_replanejamento, cronograma_edicao_lote, cronograma_renumeracao, cronograma_anomalias, cronograma_export, cronograma_export_xml, cronograma_export_monday, cronograma_comparacao, relatorio_executivo, relatorio_pdf, dashboard_pdf, auth, minhas_atividades, relatorio_atividades, manuais, auditoria, rubricas_import, rubricas_reconciliacao, rubricas_depara_analise, drive_rubricas, rubricas_auto_update, comparacao_folha, comparacao_folha_import, comparacao_folha_dashboard_snapshots, comparacao_folha_rubrica_situacao_export, google_drive, migracao_quadro_export, requisitos_ia, migracao_rejeicoes, migracao_rejeicoes_import, migracao_rejeicoes_analise, migracao_depara, ciclos_migracao_import, pendencias_pdf, folha_fichas, folha_fichas_import, rota_folha_definitiva
+from . import db, caminho_critico, tr_parser, cronograma_import, cronograma_versoes, cronograma_replanejamento, cronograma_edicao_lote, cronograma_renumeracao, cronograma_anomalias, cronograma_export, cronograma_export_xml, cronograma_export_monday, cronograma_comparacao, relatorio_executivo, relatorio_pdf, dashboard_pdf, auth, minhas_atividades, relatorio_atividades, manuais, auditoria, rubricas_import, rubricas_reconciliacao, rubricas_depara_analise, drive_rubricas, rubricas_auto_update, comparacao_folha, comparacao_folha_import, comparacao_folha_dashboard_snapshots, comparacao_folha_rubrica_situacao_export, google_drive, migracao_quadro_export, requisitos_ia, migracao_rejeicoes, migracao_rejeicoes_import, migracao_rejeicoes_analise, migracao_depara, ciclos_migracao_import, pendencias_pdf, folha_fichas, folha_fichas_import, rota_folha_definitiva
 
 UPLOAD_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "uploads")
 FRONTEND_DIR = os.environ.get(
@@ -5494,11 +5494,13 @@ def create_app():
     # -------------------------------------------------------------------- cpm
     @app.post("/api/cpm/recalcular")
     def cpm_recalcular():
-        pid = (request.get_json(silent=True) or {}).get("projeto_id") or request.args.get("projeto_id")
+        # Sempre a partir de uma atividade ★ Master (master_id) — ver app/caminho_critico.py.
+        data = request.get_json(silent=True) or {}
+        pid = data.get("projeto_id")
         if not pid:
             return jsonify({"erro": "projeto_id é obrigatório"}), 400
         try:
-            resultado = cpm.recalcular(pid)
+            resultado = caminho_critico.recalcular(pid, data.get("master_id"))
         except ValueError as e:
             return jsonify({"erro": str(e)}), 400
         return jsonify(resultado)
@@ -5541,10 +5543,12 @@ def create_app():
     @app.get("/api/cpm/caminho-critico")
     def cpm_caminho_critico():
         pid = request.args.get("projeto_id")
-        sql = "SELECT * FROM vw_caminho_critico"
-        if pid:
-            sql += f" WHERE projeto_id = {db.q(pid)}"
-        return jsonify(db.fetch_all(sql))
+        if not pid:
+            return jsonify({"erro": "projeto_id é obrigatório"}), 400
+        try:
+            return jsonify(caminho_critico.calcular(pid, request.args.get("master_id")))
+        except ValueError as e:
+            return jsonify({"erro": str(e)}), 400
 
     # -------------------------------------------------------------- documentação
     # Configurações > Documentação: dois documentos vivos do próprio sistema
