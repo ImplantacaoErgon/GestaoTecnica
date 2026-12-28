@@ -254,11 +254,23 @@ def _marcos_pendentes_total(projeto_id):
     return (row or {}).get("n") or 0
 
 
+# 187ª rodada — mesmo início de eixo de frontend/index.html:CURVA_S_INICIO.
+_CURVA_S_INICIO = "2026-09-15"
+
+
+def _quinzena_de(v):
+    """Quinzena de uma data, identificada pela própria data de corte em ISO:
+    "AAAA-MM-15" ou "AAAA-MM-31" (31 vale pra qualquer mês: a comparação é
+    lexicográfica de string). Igual a _vexQuinzenaDe() da tela."""
+    iso = str(v)[:10]
+    return iso[:7] + ("-15" if int(iso[8:10]) <= 15 else "-31")
+
+
 def _curva_s(projeto_id):
     """Porta Python, fiel, de frontend/index.html:_vexCurvaSCalcular() — curva
-    de avanço acumulado (Planejado × Realizado) mês a mês, janela dos últimos
-    18 meses. "Planejado" conta toda atividade cujo Fim Previsto (dtfim_prev)
-    já tenha passado até aquele mês; "Realizado" conta só a concluída que
+    de avanço acumulado (Planejado × Realizado) quinzena a quinzena, de
+    setembro/2026 até o fim do plano (187ª rodada). "Planejado" conta toda atividade cujo Fim Previsto (dtfim_prev)
+    já tenha passado até aquela quinzena; "Realizado" conta só a concluída que
     TAMBÉM tem Data Fim Real preenchida (mesma ressalva da tela: concluída
     sem essa data não entra aqui, mesmo contando como "Concluída" alhures)."""
     atividades = db.fetch_all(f"""
@@ -269,35 +281,33 @@ def _curva_s(projeto_id):
     if not com_prazo:
         return None
 
-    def ym(v):
-        return str(v)[:7]
-
     hoje = date.today()
     hoje_iso = hoje.isoformat()
-    min_mes = min(ym(a["dtfim_prev"]) for a in com_prazo)
-    max_mes = hoje_iso[:7]
-    for a in atividades:
-        if a.get("dtfim_prev") and ym(a["dtfim_prev"]) > max_mes:
-            max_mes = ym(a["dtfim_prev"])
-        if a.get("dtfim_real") and ym(a["dtfim_real"]) > max_mes:
-            max_mes = ym(a["dtfim_real"])
+    hoje_quinzena = _quinzena_de(hoje_iso)
+    inicio = max(_CURVA_S_INICIO, min(_quinzena_de(a["dtfim_prev"]) for a in com_prazo))
+    fim = max([hoje_quinzena] + [_quinzena_de(a[campo]) for a in atividades
+                                 for campo in ("dtfim_prev", "dtfim_real") if a.get(campo)])
 
-    y, m = (int(v) for v in min_mes.split("-"))
-    y_max, m_max = (int(v) for v in max_mes.split("-"))
-    meses = []
-    while y < y_max or (y == y_max and m <= m_max):
-        meses.append(f"{y}-{m:02d}")
-        m += 1
-        if m > 12:
-            m = 1
-            y += 1
-    janela = meses[-18:] if len(meses) > 18 else meses
+    quinzenas = []
+    y, m = int(inicio[:4]), int(inicio[5:7])
+    q = inicio
+    while q <= fim:
+        quinzenas.append(q)
+        if q.endswith("-15"):
+            q = q[:8] + "31"
+        else:
+            m += 1
+            if m > 12:
+                m = 1
+                y += 1
+            q = f"{y}-{m:02d}-15"
 
     total = len(atividades)
     concluida_familia = relatorio_executivo.STATUS_FAMILIA_CONCLUIDA
     planejado, realizado = [], []
-    for mes in janela:
-        corte = mes + "-31"
+    for q in quinzenas:
+        # quinzena atual corta em hoje, não no fim dela (166ª rodada, igual à tela)
+        corte = hoje_iso if q == hoje_quinzena else q
         n_plan = sum(1 for a in atividades if a.get("dtfim_prev") and str(a["dtfim_prev"]) <= corte)
         planejado.append(round(100 * n_plan / total) if total else 0)
         n_real = sum(1 for a in atividades
@@ -306,8 +316,8 @@ def _curva_s(projeto_id):
     concluidas_sem_data = sum(
         1 for a in atividades if a["status"] in concluida_familia and not a.get("dtfim_real")
     )
-    return {"meses": janela, "planejado": planejado, "realizado": realizado,
-            "hoje_mes": hoje_iso[:7], "hoje_data": _fmt_data_br(hoje),
+    return {"quinzenas": quinzenas, "planejado": planejado, "realizado": realizado,
+            "hoje_quinzena": hoje_quinzena, "hoje_data": _fmt_data_br(hoje),
             "concluidas_sem_data": concluidas_sem_data}
 
 
@@ -543,7 +553,7 @@ def _secao_resumo_geral(flow, estilos, dados):
         flow.append(Paragraph("Sem atividades com prazo previsto suficiente para montar a curva de avanço.", estilos["corpo"]))
     else:
         img = relatorio_pdf._imagem_flowable(relatorio_graficos.grafico_curva_s(
-            curva["meses"], curva["planejado"], curva["realizado"], curva["hoje_mes"], curva.get("hoje_data"),
+            curva["quinzenas"], curva["planejado"], curva["realizado"], curva["hoje_quinzena"], curva.get("hoje_data"),
         ))
         if img is not None:
             flow.append(img)
