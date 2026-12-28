@@ -22,6 +22,7 @@ claro — o PDF é sempre "modo claro", não tem alternância de tema):
 --ok, --danger, --warn, --text/--text-muted/--text-faint, --border,
 --series-1/--series-2 (ver frontend/index.html, bloco ":root").
 """
+import calendar
 import functools
 import threading
 from io import BytesIO
@@ -102,17 +103,18 @@ def _fig_para_png(fig, dpi=170):
 # cinza (Planejado, só contexto) + 1 linha laranja --series-2 (Realizado, é o
 # destaque — mesmo critério de "uma série é o ponto, a outra é contexto" da
 # skill de dataviz), com uma linha vertical tracejada em "hoje" quando ainda
-# sobra pelo menos 1 mês de plano depois dela.
+# sobra pelo menos 1 quinzena de plano depois dela. 187ª rodada: eixo quinzenal
+# em 2 níveis (dia de corte + mês), igual à tela.
 @_serializado
-def grafico_curva_s(meses, planejado, realizado, hoje_mes, hoje_data=None):
-    if not meses or len(meses) < 2:
+def grafico_curva_s(quinzenas, planejado, realizado, hoje_quinzena, hoje_data=None):
+    if not quinzenas or len(quinzenas) < 2:
         return None
-    n = len(meses)
+    n = len(quinzenas)
     x = list(range(n))
     fig, ax = plt.subplots(figsize=(7.4, 2.9))
 
     try:
-        hoje_idx = meses.index(hoje_mes)
+        hoje_idx = quinzenas.index(hoje_quinzena)
     except ValueError:
         hoje_idx = -1
     if 0 <= hoje_idx < n - 1:
@@ -145,10 +147,20 @@ def grafico_curva_s(meses, planejado, realizado, hoje_mes, hoje_data=None):
     ax.text(n - 1.15, y_real, f"{realizado[-1]}%", ha="right", va="center", fontsize=8, fontweight="bold",
             color=_COR_SERIES_2, zorder=6, bbox=_rotulo_bbox)
 
-    passo = max(1, -(-n // 8))  # ceil(n/8)
-    xticks = [i for i in x if i == 0 or i == n - 1 or i % passo == 0]
-    ax.set_xticks(xticks)
-    ax.set_xticklabels([_formatar_mes(meses[i]) for i in xticks], fontsize=8, color=_COR_TEXT_FAINT)
+    # Eixo em 2 níveis, igual à tela: dia de corte da quinzena e, embaixo, o mês
+    # centralizado. Em planos muito longos o dia some e os meses são pulados.
+    meses = sorted({q[:7] for q in quinzenas})
+    passo_mes = max(1, -(-len(meses) // 16))
+    ax.set_xticks(x)
+    ax.set_xticklabels([
+        "" if passo_mes > 1 else str(15 if q.endswith("-15") else calendar.monthrange(int(q[:4]), int(q[5:7]))[1])
+        for q in quinzenas
+    ], fontsize=7, color=_COR_TEXT_FAINT)
+    for mes in meses[::passo_mes]:
+        idx = [i for i, q in enumerate(quinzenas) if q.startswith(mes)]
+        ax.annotate(_formatar_mes(mes), xy=((idx[0] + idx[-1]) / 2, 0), xycoords=("data", "axes fraction"),
+                    xytext=(0, -15), textcoords="offset points", ha="center", va="top",
+                    fontsize=7.6, color=_COR_TEXT_FAINT)
     ax.set_yticks([0, 25, 50, 75, 100])
     ax.set_yticklabels([f"{v}%" for v in (0, 25, 50, 75, 100)], fontsize=8, color=_COR_TEXT_FAINT)
     ax.set_ylim(-4, 112)

@@ -1240,7 +1240,7 @@
 
     <div class="card">
       <div class="vex-module-head"><h3>Avanço do cronograma — planejado × realizado (acumulado)</h3>
-        <span class="muted" style="font-size:11.5px;" title="Cada ponto é o % acumulado de atividades com prazo previsto (linha cinza) ou concluídas de fato (linha azul) até aquele mês. Onde a linha azul fica abaixo da cinza, o projeto está atrasado em relação ao plano.">ⓘ como ler</span>
+        <span class="muted" style="font-size:11.5px;" title="Cada ponto é o % acumulado de atividades com prazo previsto (linha cinza) ou concluídas de fato (linha laranja) até o fim daquela quinzena (dia 15 ou último dia do mês; na quinzena atual, até hoje). Onde a linha laranja fica abaixo da cinza, o projeto está atrasado em relação ao plano.">ⓘ como ler</span>
       </div>
       <div class="vex-legend" id="vex-scurve-legend"></div>
       <div class="vex-svg-wrap" id="vex-scurve-chart"></div>
@@ -6250,37 +6250,45 @@ function _vexFormatarMes(mes){
 }
 
 // Curva S acumulada: % de atividades com prazo PREVISTO (plano) vs. % REALMENTE
-// concluídas, mês a mês — onde a linha azul (realizado) fica abaixo da cinza
-// (planejado), o projeto está atrasado em relação ao cronograma. Corte de mês
-// por comparação lexicográfica de string ISO (mes+"-31"), mesma técnica já
-// usada em calcularKpisCronograma() pra "deveria estar concluído hoje".
+// concluídas, quinzena a quinzena — onde a linha laranja (realizado) fica abaixo
+// da cinza (planejado), o projeto está atrasado em relação ao cronograma.
+//
+// 187ª rodada — pedido do usuário (verbatim): "apresente ele a partir de
+// setembro de 2026 e no espaço quinzenal". Cada quinzena é identificada pela
+// própria data de corte em ISO: "AAAA-MM-15" (1ª) ou "AAAA-MM-31" (2ª). O "31"
+// vale pra qualquer mês porque a comparação é lexicográfica de string, mesma
+// técnica já usada em calcularKpisCronograma(). O eixo começa em
+// CURVA_S_INICIO (ou na 1ª quinzena com prazo, se o projeto começar depois) e
+// vai até o fim do plano; o que venceu/concluiu antes já entra acumulado no
+// 1º ponto. Substitui a janela dos últimos 18 meses.
+// Porta Python: backend/app/dashboard_pdf.py:_curva_s() — manter igual.
+const CURVA_S_INICIO = "2026-09-15";
+function _vexQuinzenaDe(iso){
+  return iso.slice(0,7) + (Number(iso.slice(8,10))<=15 ? "-15" : "-31");
+}
 function _vexCurvaSCalcular(){
   const FOLHAS = atividadesFolha(); // 178ª rodada: o pai não soma com as filhas
   const comPrazo = FOLHAS.filter(a=>a.dtfim_prev);
   if(!comPrazo.length) return null;
   const hojeISO = toISO(new Date());
 
-  let minMes = comPrazo.reduce((m,a)=>a.dtfim_prev.slice(0,7)<m?a.dtfim_prev.slice(0,7):m, comPrazo[0].dtfim_prev.slice(0,7));
-  let maxMes = hojeISO.slice(0,7);
-  FOLHAS.forEach(a=>{
-    if(a.dtfim_prev && a.dtfim_prev.slice(0,7)>maxMes) maxMes = a.dtfim_prev.slice(0,7);
-    if(a.dtfim_real && a.dtfim_real.slice(0,7)>maxMes) maxMes = a.dtfim_real.slice(0,7);
-  });
+  const hojeQuinzena = _vexQuinzenaDe(hojeISO);
+  let inicio = comPrazo.map(a=>_vexQuinzenaDe(a.dtfim_prev)).reduce((m,q)=>q<m?q:m);
+  if(inicio<CURVA_S_INICIO) inicio = CURVA_S_INICIO;
+  let fim = hojeQuinzena;
+  FOLHAS.forEach(a=>[a.dtfim_prev, a.dtfim_real].forEach(d=>{
+    if(d && _vexQuinzenaDe(d)>fim) fim = _vexQuinzenaDe(d);
+  }));
 
-  const meses = [];
-  let [y,m] = minMes.split("-").map(Number);
-  const [yMax,mMax] = maxMes.split("-").map(Number);
-  while(y<yMax || (y===yMax && m<=mMax)){
-    meses.push(`${y}-${String(m).padStart(2,"0")}`);
-    m++; if(m>12){ m=1; y++; }
+  const quinzenas = [];
+  let [y,m] = inicio.split("-").map(Number);
+  for(let q=inicio; q<=fim; ){
+    quinzenas.push(q);
+    if(q.endsWith("-15")) q = q.slice(0,8)+"31";
+    else { m++; if(m>12){ m=1; y++; } q = `${y}-${String(m).padStart(2,"0")}-15`; }
   }
-  // Limita a janela aos últimos 18 meses (eixo não fica espremido em projetos
-  // longos) — mostra sempre o trecho mais recente, que é o relevante pra "onde
-  // estamos agora".
-  const janela = meses.length>18 ? meses.slice(meses.length-18) : meses;
 
   const total = FOLHAS.length;
-  const hojeMes = hojeISO.slice(0,7);
   // 166ª rodada — pedido do usuário (verbatim): "Ele está em 69% de
   // previsão de conclusão, mas a linha está quase acima dos 75%" — causa:
   // o corte do mês ATUAL sempre usava fim de mês (mes+"-31"), mesmo com
@@ -6289,25 +6297,25 @@ function _vexCurvaSCalcular(){
   // aconteceu), ficando mais alto que o KPI "Aderência ao prazo"/"% deveria
   // estar concluído hoje" (pctDeveria em calcularKpisCronograma(), que
   // corta em hojeISO exato — mesmo dado, cálculo diferente). Corrigido
-  // usando hojeISO como corte justamente no mês de hoje — os dois números
-  // batem exatamente agora. Meses FUTUROS continuam cortando no fim do mês
+  // usando hojeISO como corte justamente no período de hoje — os dois números
+  // batem exatamente agora. Quinzenas FUTURAS continuam cortando no seu fim
   // (é a projeção do plano, intencional — é o que faz a linha continuar
   // subindo até 100% lá na frente).
-  const corteDoMes = mes => mes===hojeMes ? hojeISO : mes+"-31";
-  const planejado = janela.map(mes=>{
-    const corte = corteDoMes(mes);
+  const corteDe = q => q===hojeQuinzena ? hojeISO : q;
+  const planejado = quinzenas.map(q=>{
+    const corte = corteDe(q);
     const n = FOLHAS.filter(a=>a.dtfim_prev && a.dtfim_prev<=corte).length;
     return total ? Math.round(100*n/total) : 0;
   });
-  const realizado = janela.map(mes=>{
-    const corte = corteDoMes(mes);
+  const realizado = quinzenas.map(q=>{
+    const corte = corteDe(q);
     const n = FOLHAS.filter(a=>STATUS_FAMILIA_CONCLUIDA.includes(a.status) && a.dtfim_real && a.dtfim_real<=corte).length;
     return total ? Math.round(100*n/total) : 0;
   });
   // 119ª rodada (3ª leva) — pedido do usuário ("por que o percentual do
   // executado está tão baixo?"): o Realizado aqui só conta atividade
   // concluída que TAMBÉM tem Data Fim Real preenchida (precisa de uma data
-  // pra saber em que mês do eixo contar o avanço) — diferente do card
+  // pra saber em que quinzena do eixo contar o avanço) — diferente do card
   // "Concluídas" do dashboard/KPIs, que conta só pelo status, sem exigir
   // essa data. Quando a equipe muda o status pra "Concluída" sem preencher
   // a Data Fim Real, a atividade entra no % de "Concluídas" mas NÃO entra
@@ -6315,7 +6323,7 @@ function _vexCurvaSCalcular(){
   // que o % de Concluídas visto em outras telas. Contado aqui pra avisar
   // isso diretamente no gráfico, em vez de deixar a diferença sem explicação.
   const concluidasSemData = FOLHAS.filter(a=>STATUS_FAMILIA_CONCLUIDA.includes(a.status) && !a.dtfim_real).length;
-  return {meses:janela, planejado, realizado, hojeMes, concluidasSemData};
+  return {quinzenas, planejado, realizado, hojeQuinzena, concluidasSemData};
 }
 
 // SVG desenhado à mão (sem lib de gráficos no projeto) — padrão de "emphasis":
@@ -6332,7 +6340,7 @@ function _vexCurvaSCalcular(){
 // contra o cinza frio do Planejado, em claro e escuro.
 function _vexRenderCurvaS(curva){
   const wrap = $("vex-scurve-chart"), legend = $("vex-scurve-legend");
-  if(!curva || curva.meses.length<2){
+  if(!curva || curva.quinzenas.length<2){
     wrap.innerHTML = `<div class="vex-empty">Sem atividades com prazo previsto suficiente para montar a curva de avanço.</div>`;
     legend.innerHTML = "";
     return;
@@ -6341,9 +6349,9 @@ function _vexRenderCurvaS(curva){
     <span class="item"><span class="swatch line" style="background:var(--text-faint);"></span>Planejado</span>
     <span class="item"><span class="swatch line" style="background:var(--series-2);"></span>Realizado</span>`;
 
-  const W=760, H=230, padL=34, padR=16, padT=12, padB=26;
+  const W=760, H=242, padL=34, padR=16, padT=12, padB=38;
   const plotW = W-padL-padR, plotH = H-padT-padB;
-  const n = curva.meses.length;
+  const n = curva.quinzenas.length;
   const x = i => padL + (n===1 ? 0 : (plotW*i/(n-1)));
   const y = v => padT + plotH*(1 - v/100);
 
@@ -6351,19 +6359,29 @@ function _vexRenderCurvaS(curva){
     <line class="vex-grid-line" x1="${padL}" x2="${W-padR}" y1="${y(v)}" y2="${y(v)}"></line>
     <text class="vex-axis-label" x="${padL-6}" y="${y(v)+3}" text-anchor="end">${v}%</text>`).join("");
 
-  const passo = Math.max(1, Math.ceil(n/8));
-  const xLabels = curva.meses.map((mes,i)=>{
-    if(i!==0 && i!==n-1 && i%passo!==0) return "";
-    return `<text class="vex-axis-label" x="${x(i)}" y="${H-padB+16}" text-anchor="middle">${_vexFormatarMes(mes)}</text>`;
+  // Eixo em 2 níveis: dia de corte de cada quinzena (15/30) e, embaixo, o mês
+  // centralizado entre as suas quinzenas. Em planos muito longos o dia some e
+  // os meses são pulados, pra não sobrepor texto.
+  const mesesEixo = [...new Set(curva.quinzenas.map(q=>q.slice(0,7)))];
+  const passoMes = Math.max(1, Math.ceil(mesesEixo.length/16));
+  const diasLabels = passoMes>1 ? "" : curva.quinzenas.map((q,i)=>{
+    const [ano,mes,dia] = q.split("-").map(Number);
+    const diaReal = dia===15 ? 15 : new Date(ano,mes,0).getDate();
+    return `<text class="vex-axis-label" x="${x(i).toFixed(1)}" y="${H-padB+14}" text-anchor="middle" style="font-size:9px;">${diaReal}</text>`;
+  }).join("");
+  const xLabels = diasLabels + mesesEixo.map((mes,k)=>{
+    if(k%passoMes!==0) return "";
+    const idx = curva.quinzenas.map((q,i)=>q.startsWith(mes)?i:-1).filter(i=>i>=0);
+    return `<text class="vex-axis-label" x="${((x(idx[0])+x(idx[idx.length-1]))/2).toFixed(1)}" y="${H-padB+28}" text-anchor="middle">${_vexFormatarMes(mes)}</text>`;
   }).join("");
 
   const pathFrom = arr => arr.map((v,i)=>`${i===0?"M":"L"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
 
-  // Linha/rótulo de "hoje": só desenha quando sobra pelo menos um mês de plano
-  // depois de hoje — quando a curva termina exatamente no mês de hoje, o
+  // Linha/rótulo de "hoje": só desenha quando sobra pelo menos uma quinzena de plano
+  // depois de hoje — quando a curva termina exatamente na quinzena de hoje, o
   // próprio ponto final já comunica "agora", e a linha ficaria empilhada em
   // cima dos rótulos de valor final (colisão de texto).
-  const hojeIdx = curva.meses.indexOf(curva.hojeMes);
+  const hojeIdx = curva.quinzenas.indexOf(curva.hojeQuinzena);
   const linhaHoje = (hojeIdx>=0 && hojeIdx<n-1) ? `
     <line x1="${x(hojeIdx).toFixed(1)}" x2="${x(hojeIdx).toFixed(1)}" y1="${padT}" y2="${H-padB}" stroke="var(--text-faint)" stroke-width="1" stroke-dasharray="3,3"></line>
     <text class="vex-axis-label" x="${x(hojeIdx).toFixed(1)}" y="${padT-2}" text-anchor="middle">hoje</text>` : "";
@@ -6394,7 +6412,7 @@ function _vexRenderCurvaS(curva){
     ${xLabels}
   </svg>`;
   if(curva.concluidasSemData>0){
-    wrap.innerHTML += `<div class="vex-scurve-aviso" title="Atividades com status concluído, mas sem a Data Fim Real preenchida em Cronograma — como esta curva só sabe EM QUE MÊS contar um avanço através dessa data, elas não entram no Realizado, mesmo já estando concluídas.">
+    wrap.innerHTML += `<div class="vex-scurve-aviso" title="Atividades com status concluído, mas sem a Data Fim Real preenchida em Cronograma — como esta curva só sabe EM QUE QUINZENA contar um avanço através dessa data, elas não entram no Realizado, mesmo já estando concluídas.">
       ⚠ ${curva.concluidasSemData} atividade${curva.concluidasSemData>1?"s":""} concluída${curva.concluidasSemData>1?"s":""} sem Data Fim Real preenchida não entra${curva.concluidasSemData>1?"m":""} nesta curva.
     </div>`;
   }
