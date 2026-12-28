@@ -67,8 +67,10 @@ CONFIG_PADRAO = {
     "portoes": [
         {"chave": "folha", "nome": "Folha 100% programada e homologada",
          "prefixos": ["8"], "usa_ritmo": True},
-        {"chave": "integracoes", "nome": "Todas as integrações homologadas",
-         "prefixos": ["7.1", "7.2", "7.3", "7.4", "7.5", "7.6", "7.7", "7.8"], "usa_ritmo": True},
+        # SAGRES (7.7) e Remessa Bancária (7.8) ficam fora: decisão do usuário em
+        # 28/12/2026, não precisam estar 100% aceitas no Go Live
+        {"chave": "integracoes", "nome": "Integrações exigidas no Go Live homologadas",
+         "prefixos": ["7.1", "7.2", "7.3", "7.4", "7.5", "7.6"], "usa_ritmo": True},
         {"chave": "customizacoes", "nome": "Todas as customizações homologadas",
          "prefixos": ["6"], "usa_ritmo": True},
         {"chave": "paralelo", "nome": "Pelo menos 1 paralelo realizado",
@@ -138,19 +140,19 @@ def sugerir_config(atividades):
     go_live = [w for w in ordem if re.match(r"go ?live\b", nomes[w])]
     corte = next((w for w in go_live if _casa_prefixo(alvo, w)), go_live[0] if go_live else "")
 
-    def ramo(padrao):
+    def ramo(padrao, dispensadas=r"treinamento"):
         raiz = next((w for w in ordem if "." not in w and re.match(padrao, nomes[w])), None)
         if not raiz:
             return []
         filhas = [w for w in ordem if w.startswith(raiz + ".") and w.count(".") == 1]
-        fora = [w for w in filhas if nomes[w].startswith("treinamento")]
-        # treinamento pendurado no ramo não é pré-requisito: lista só as irmãs
+        fora = [w for w in filhas if re.match(dispensadas, nomes[w])]
+        # há filha que não é pré-requisito do Go Live: lista só as irmãs
         return [w for w in filhas if w not in fora] if fora else [raiz]
 
     paralelo = [w for w in ordem if re.search(r"\bparalelo 1\b", nomes[w])]
     achados = {
         "folha": ramo(r"folha de pagamento"),
-        "integracoes": ramo(r"integrac"),
+        "integracoes": ramo(r"integrac", r"treinamento|sagres\b|remessa bancaria\b"),
         "customizacoes": ramo(r"customizac"),
         "paralelo": [w for w in paralelo if not any(w != x and _casa_prefixo(w, x) for x in paralelo)],
     }
