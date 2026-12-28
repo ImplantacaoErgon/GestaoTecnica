@@ -1434,7 +1434,7 @@
       <span class="rf-estimativa">Estimativa</span>
       Previsão de quando a folha definitiva pode de fato acontecer, a partir dos pré-requisitos (portões) e do andamento real do cronograma. Não é compromisso de data: muda sempre que o cronograma é atualizado. O método está explicado no fim da página.
     </div>
-    <div class="muted" id="rf-status" style="margin-bottom:10px;">Carregando…</div>
+    <div class="muted" id="rota-status" style="margin-bottom:10px;">Carregando…</div>
     <div class="rf-hero" id="rf-hero"></div>
     <div id="rf-alertas" style="margin-bottom:14px;"></div>
     <div class="rf-portoes" id="rf-portoes"></div>
@@ -1458,7 +1458,7 @@
     </details>
     <details class="card" id="rf-config">
       <summary style="cursor:pointer;font-weight:700;">Configuração dos portões</summary>
-      <div style="font-size:12.5px;margin:10px 0;" class="muted">Prefixos WBS separados por vírgula (ex.: 5.5, 5.6 inclui 5.5.01, 5.5.02…). “Usar ritmo” liga a faixa pelo ritmo real para o portão; deixe desligado para portões sem histórico (ex.: paralelo).</div>
+      <div style="font-size:12.5px;margin:10px 0;" class="muted">Prefixos WBS separados por vírgula (ex.: 7.1, 7.2 inclui 7.1.1, 7.1.2…). “Usar ritmo” liga a faixa pelo ritmo real para o portão; deixe desligado para portões sem histórico (ex.: paralelo).</div>
       <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:10px;">
         <label>Atividade-alvo (WBS) <input type="text" id="rf-cfg-alvo" style="width:90px;"></label>
         <label>Marco de corte (WBS) <input type="text" id="rf-cfg-corte" style="width:90px;"></label>
@@ -1468,6 +1468,7 @@
       <div id="rf-cfg-portoes"></div>
       <div style="display:flex;gap:8px;margin-top:10px;">
         <button class="btn ghost small" id="rf-cfg-add">+ Portão</button>
+        <button class="btn ghost small" id="rf-cfg-sugerir" title="Localiza alvo, marco e portões pelo nome das atividades" hidden>Sugerir pelo cronograma atual</button>
         <button class="btn small" id="rf-cfg-salvar">Salvar e recalcular</button>
       </div>
     </details>
@@ -7424,7 +7425,7 @@ document.addEventListener("DOMContentLoaded", ()=>{
 // ================= ROTA DA FOLHA DEFINITIVA =================
 // Painel de portões (pré-requisitos) da folha definitiva — dados de
 // GET /api/rota-folha (backend/app/rota_folha_definitiva.py).
-let ROTA_FOLHA = null, ROTA_FOLHA_SEL = null;
+let ROTA_FOLHA = null, ROTA_FOLHA_SEL = null, ROTA_FOLHA_SUGESTAO = null;
 function rfDias(n){ if(n==null) return "—"; return (n>0?"+":"")+n+" d.u."; }
 function rfFaixa(f){
   if(!f) return "—";
@@ -7433,13 +7434,24 @@ function rfFaixa(f){
 }
 async function renderRotaFolha(){
   if(!PROJETO) return;
-  $("rf-status").textContent = "Calculando…";
+  $("rota-status").textContent = "Calculando…";
   let r;
   try{ r = await api(`/rota-folha?projeto_id=${PROJETO.id}`); }
-  catch(e){ $("rf-status").textContent = e.message; return; }
+  catch(e){
+    // sem resultado: limpa a tela e ainda assim preenche a configuração, senão
+    // não há como corrigir (o formulário vazio não passa na validação)
+    ROTA_FOLHA = null; $("rota-status").textContent = e.message;
+    ["rf-hero","rf-alertas","rf-portoes"].forEach(id=>{ $(id).innerHTML = ""; });
+    $("rf-detalhe").hidden = true;
+    try{
+      const c = await api(`/rota-folha/config?projeto_id=${PROJETO.id}`);
+      rfPreencherConfig(c.config, c.sugerida); $("rf-config").open = true;
+    }catch(e2){}
+    return;
+  }
   ROTA_FOLHA = r;
   const a = r.alvo, corte = r.marco_corte;
-  $("rf-status").innerHTML = `Alvo: <b>${esc(a.codigo_wbs)} ${esc(a.nome)}</b>. Portões precisam fechar até ${fmtDate(corte.prazo_portoes)} (véspera do ${esc(corte.codigo_wbs)} ${esc(corte.nome)}). Calculado em ${fmtDate(r.gerado_em)}; última atualização do cronograma ${fmtDateTime(r.ultima_atualizacao_cronograma)}.`;
+  $("rota-status").innerHTML = `Alvo: <b>${esc(a.codigo_wbs)} ${esc(a.nome)}</b>. Portões precisam fechar até ${fmtDate(corte.prazo_portoes)} (véspera do ${esc(corte.codigo_wbs)} ${esc(corte.nome)}). Calculado em ${fmtDate(r.gerado_em)}; última atualização do cronograma ${fmtDateTime(r.ultima_atualizacao_cronograma)}.`;
   const sem = (r.alvo.portoes_sem_ritmo||[]).map(k=>(r.portoes.find(p=>p.chave===k)||{}).nome||k);
   const faixaTxt = a.faixa_ritmo && a.faixa_ritmo.provavel ? rfFaixa(a.faixa_ritmo)
     : (a.faixa_ritmo_parcial ? `indeterminada<div class="muted" style="font-size:11.5px;margin-top:4px;">${esc(sem.join(", "))} sem ritmo suficiente. Mesmo supondo esse portão no prazo da rede: ${rfFaixa(a.faixa_ritmo_parcial)}</div>` : "—");
@@ -7468,7 +7480,8 @@ async function renderRotaFolha(){
     </button>`).join("");
   document.querySelectorAll("#rf-portoes .rf-portao").forEach(el=>el.addEventListener("click", ()=>rfSelecionar(el.dataset.chave)));
   if(ROTA_FOLHA_SEL) rfSelecionar(ROTA_FOLHA_SEL, true); else rfSelecionar(r.gargalo_rede, true);
-  rfPreencherConfig(r.config);
+  rfPreencherConfig(r.config, r.config_sugerida);
+  if(r.config_origem!=="salva") $("rf-config").open = true;
 }
 function rfSelecionar(chave, semRolar){
   if(!ROTA_FOLHA) return;
@@ -7488,7 +7501,8 @@ function rfSelecionar(chave, semRolar){
     : `<tr class="empty-row"><td colspan="10">Nada em aberto neste portão.</td></tr>`;
   if(!semRolar) $("rf-detalhe").scrollIntoView({behavior:"smooth", block:"start"});
 }
-function rfPreencherConfig(cfg){
+function rfPreencherConfig(cfg, sugestao){
+  ROTA_FOLHA_SUGESTAO = sugestao||null; $("rf-cfg-sugerir").hidden = !sugestao;
   $("rf-cfg-alvo").value = cfg.alvo_wbs||""; $("rf-cfg-corte").value = cfg.marco_corte_wbs||"";
   $("rf-cfg-folga").value = cfg.folga_alerta_dias; $("rf-cfg-semanas").value = cfg.janela_ritmo_semanas;
   $("rf-cfg-portoes").innerHTML = "";
@@ -7507,6 +7521,10 @@ function rfLinhaPortao(p){
 }
 document.addEventListener("DOMContentLoaded", ()=>{
   $("rf-cfg-add").addEventListener("click", ()=>rfLinhaPortao({usa_ritmo:true}));
+  $("rf-cfg-sugerir").addEventListener("click", ()=>{
+    rfPreencherConfig(ROTA_FOLHA_SUGESTAO, ROTA_FOLHA_SUGESTAO);
+    toast("Sugestão preenchida. Confira e salve para aplicar.");
+  });
   $("rf-cfg-salvar").addEventListener("click", async ()=>{
     const portoes = [...document.querySelectorAll("#rf-cfg-portoes .rf-cfg-linha")].map(d=>({
       chave: d.querySelector('[data-f="chave"]').value || undefined,
