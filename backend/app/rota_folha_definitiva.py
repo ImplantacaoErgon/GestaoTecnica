@@ -1,6 +1,6 @@
 """
-Rota para a folha definitiva — previsão de conclusão da atividade-alvo (por
-padrão a "Processamento da Folha Definitiva", localizada pelo nome) a partir dos seus
+Rota para a folha definitiva — previsão de conclusão da atividade-alvo escolhida
+pelo usuário (por padrão a "Processamento da Folha Definitiva") a partir dos seus
 PORTÕES (pré-requisitos), com a lista do que está travando cada um.
 
 Pedido do usuário (verbatim):
@@ -38,12 +38,21 @@ Atividade "pai" (tem filhas por atividade_pai_id OU por código WBS, porque o
 cronograma importado do MS Project só tem a hierarquia no codigo_wbs) não
 conta: só folhas, como no resto do sistema (migração 038).
 
-Configuração x cronograma reimportado: a configuração guarda códigos WBS, e uma
-reimportação pode renumerar tudo. Por isso sugerir_config() localiza alvo, marco
-e portões pelo NOME das atividades. A sugestão é usada quando não há nada salvo
-ou quando o alvo salvo não existe mais (com aviso na tela, sem gravar nada). Ao
-salvar, os nomes ficam guardados junto com os códigos, para avisar quando um
-código passa a apontar para outra atividade.
+Atividade-alvo: escolhida na tela entre as atividades ★ Master ou 💰 Entregável
+do cronograma (candidatas_alvo()). Sem escolha salva, sugerir_config() localiza
+a "Processamento da Folha Definitiva" pelo nome.
+
+Configuração x cronograma renumerado ou recarregado: ao salvar, alvo, marco de
+corte e portões ficam guardados com o ID e o NOME da atividade, não só o código
+WBS (que é apenas o que o usuário lê e digita). A cada cálculo,
+_localizar_referencia() reencontra cada um:
+  - renumeração: o ID não muda, o código é atualizado sozinho;
+  - carga refeita (IDs novos): vale o nome, sem acento e sem a numeração do
+    começo. A tela avisa e nada é gravado até o usuário salvar;
+  - não achou nem por ID nem por nome: nunca adivinha pelo código. Alvo pede
+    nova escolha; marco e portões avisam o que ficou de fora.
+Configuração salva antes disso existir (sem IDs) continua valendo pelo código e,
+se o alvo dela não existir mais, usa a sugestão pelo nome.
 """
 import json
 import random
@@ -101,7 +110,7 @@ def _config_salva(projeto_id):
         return None
     salvo = row["config"] if isinstance(row["config"], dict) else json.loads(row["config"])
     cfg = json.loads(json.dumps(CONFIG_PADRAO))
-    cfg.update({k: v for k, v in salvo.items() if k in CONFIG_PADRAO or k == "nomes"})
+    cfg.update({k: v for k, v in salvo.items() if k in CONFIG_PADRAO or k in ("nomes", "alvo", "refs")})
     return cfg
 
 
@@ -133,8 +142,7 @@ def sugerir_config(atividades):
     nomes = {w: _nome_base(a["nome"]) for w, a in _indice_wbs(ativas).items()}
     ordem = sorted(nomes, key=lambda w: (w.count("."), _ordem_wbs(w)))
 
-    # "pro" e não "processamento": o nome já veio digitado como "Proessamento"
-    alvo = next((w for w in ordem if re.match(r"pro\w*mento da folha definitiva", nomes[w])), None)
+    alvo = next((w for w in ordem if _eh_folha_definitiva(nomes[w])), None)
     if not alvo:
         return None, []
     go_live = [w for w in ordem if re.match(r"go ?live\b", nomes[w])]
@@ -163,6 +171,102 @@ def sugerir_config(atividades):
     return (cfg, faltando) if cfg["portoes"] else (None, [])
 
 
+def _eh_folha_definitiva(nome):
+    # "pro" e não "processamento": o nome já veio digitado como "Proessamento"
+    return bool(re.match(r"pro\w*mento da folha definitiva", _nome_base(nome)))
+
+
+def _rotulo(a):
+    return f"{a.get('codigo_wbs') or '—'} {a['nome']}"
+
+
+def _pode_ser_alvo(a):
+    return bool(a.get("eh_atividade_master") or a.get("eh_entregavel")) and a.get("status") != "Cancelada"
+
+
+def candidatas_alvo(atividades):
+    """Atividades que o usuário pode escolher como alvo: ★ Master ou 💰 Entregável."""
+    return [{"id": a["id"], "codigo_wbs": a.get("codigo_wbs"), "nome": a["nome"],
+             "master": bool(a.get("eh_atividade_master")), "entregavel": bool(a.get("eh_entregavel")),
+             "fim_previsto": a.get("dtfim_prev")}
+            for a in sorted((x for x in atividades if _pode_ser_alvo(x)),
+                            key=lambda x: _ordem_wbs(_norm_wbs(x.get("codigo_wbs"))))]
+
+
+def _localizar_referencia(ref, codigo, atividades):
+    """Reencontra uma atividade guardada como {id, nome}. Devolve (atividade, como),
+    com como = "id", "nome" ou None (não encontrada).
+
+    O ID vale enquanto o nome confere. Se o nome mudou e OUTRA atividade tem o
+    nome guardado, vale o nome: a importação casa por código e pode ter gravado
+    uma atividade diferente em cima do mesmo ID."""
+    por_id = next((a for a in atividades if a["id"] == ref.get("id")), None)
+    base = _nome_base(ref.get("nome"))
+    if por_id and _nome_base(por_id["nome"]) == base:
+        return por_id, "id"
+    iguais = [a for a in atividades if base and a.get("status") != "Cancelada" and _nome_base(a["nome"]) == base]
+    if len(iguais) > 1:
+        # nomes repetidos: desempata pelo nome completo e depois pelo código
+        for criterio in (lambda a: a["nome"].strip() == (ref.get("nome") or "").strip(),
+                         lambda a: _norm_wbs(a.get("codigo_wbs")) == _norm_wbs(codigo)):
+            iguais = [a for a in iguais if criterio(a)] or iguais
+    if len(iguais) == 1:
+        return iguais[0], "nome"
+    # nome não existe mais em lugar nenhum: a atividade só foi renomeada
+    return (por_id, "id") if por_id and not iguais else (None, None)
+
+
+def _resolver_referencias(salva, atividades):
+    """Traz os códigos de uma configuração salva com IDs para o cronograma de
+    hoje. Devolve (config, avisos), ou (None, avisos) se o alvo não existe mais."""
+    refs = salva.get("refs") or {}
+    avisos, por_nome, perdidos = [], [], []
+
+    def achar(ref, codigo, rotulo):
+        a, como = _localizar_referencia(ref, codigo, atividades)
+        if como == "nome":
+            por_nome.append(f"{rotulo} → {_rotulo(a)}")
+        elif como is None:
+            perdidos.append(f"{rotulo} (era {codigo or '—'} “{ref.get('nome')}”)")
+        return a
+
+    cfg = {k: v for k, v in salva.items() if k not in ("nomes", "refs")}
+    alvo = achar(salva["alvo"], salva.get("alvo_wbs"), "atividade-alvo")
+    if not alvo:
+        return None, avisos
+    cfg["alvo"] = {"id": alvo["id"], "nome": alvo["nome"]}
+    cfg["alvo_wbs"] = alvo.get("codigo_wbs") or ""
+
+    def codigo_atual(codigo, rotulo):
+        ref = refs.get(_norm_wbs(codigo).rstrip("."))
+        if not ref:
+            return codigo  # prefixo digitado sem atividade própria: fica como está
+        a = achar(ref, codigo, rotulo)
+        return (a.get("codigo_wbs") or None) if a else None
+
+    if salva.get("marco_corte_wbs"):
+        cfg["marco_corte_wbs"] = codigo_atual(salva["marco_corte_wbs"], "marco de corte") or ""
+        if not cfg["marco_corte_wbs"]:
+            avisos.append("O marco de corte salvo não existe mais; a própria atividade-alvo está sendo usada como "
+                          "prazo dos portões.")
+    cfg["portoes"] = [{**p, "prefixos": list(dict.fromkeys(
+        c for c in (codigo_atual(pre, f"portão “{p['nome']}”") for pre in p["prefixos"]) if c))}
+        for p in salva["portoes"]]
+
+    if por_nome:
+        avisos.append("O cronograma foi recarregado e estas referências foram reencontradas pelo nome: "
+                      + "; ".join(por_nome[:6]) + (f" e mais {len(por_nome) - 6}" if len(por_nome) > 6 else "")
+                      + ". Confira em “Configuração dos portões” e salve para confirmar.")
+    if perdidos:
+        avisos.append("Não encontradas no cronograma e fora do cálculo: " + "; ".join(perdidos[:6])
+                      + (f" e mais {len(perdidos) - 6}" if len(perdidos) > 6 else "")
+                      + ". Ajuste em “Configuração dos portões”.")
+    if not _pode_ser_alvo(alvo):
+        avisos.append(f"A atividade-alvo {_rotulo(alvo)} não está mais marcada como Master ou entregável (ou foi "
+                      "cancelada). O cálculo continua com ela; marque-a de novo no Cronograma ou escolha outra.")
+    return cfg, avisos
+
+
 def _codigos_config(cfg):
     codigos = [cfg.get("alvo_wbs"), cfg.get("marco_corte_wbs")]
     for p in cfg["portoes"]:
@@ -183,6 +287,16 @@ def resolver_config(projeto_id, atividades):
     if salva and sugerida:
         for k in ("folga_alerta_dias", "janela_ritmo_semanas"):
             sugerida[k] = salva[k]
+
+    if salva and salva.get("alvo"):
+        cfg, avisos = _resolver_referencias(salva, atividades)
+        if cfg:
+            return {"config": cfg, "origem": "salva", "sugerida": sugerida, "avisos": avisos}
+        # alvo escolhido sumiu: trocar por outro sem o usuário pedir daria uma
+        # data de outra coisa. Só mostra a configuração, para ele escolher de novo.
+        return {"config": salva, "origem": "alvo_perdido", "sugerida": sugerida, "avisos": [
+            f"A atividade-alvo escolhida (“{salva['alvo'].get('nome')}”) não existe mais no cronograma, nem por ID "
+            "nem pelo nome. Escolha outra em “Configuração dos portões”."]}
 
     if salva and (_norm_wbs(salva["alvo_wbs"]) in por_wbs or not sugerida):
         nomes = salva.pop("nomes", None) or {}
@@ -219,24 +333,34 @@ def resolver_config(projeto_id, atividades):
 
 
 def _atividades_para_config(projeto_id):
-    return db.fetch_all(f"SELECT codigo_wbs, nome, status FROM atividades WHERE projeto_id = {db.q(projeto_id)}")
+    return db.fetch_all("SELECT id, codigo_wbs, nome, status, dtfim_prev, eh_atividade_master, eh_entregavel "
+                        f"FROM atividades WHERE projeto_id = {db.q(projeto_id)}")
 
 
 def carregar_config(projeto_id):
     """Configuração em uso no projeto, para a tela preencher o formulário mesmo
-    quando o cálculo falha. Mesmo formato de resolver_config()."""
-    return resolver_config(projeto_id, _atividades_para_config(projeto_id))
+    quando o cálculo falha. Formato de resolver_config() + candidatas a alvo."""
+    atividades = _atividades_para_config(projeto_id)
+    r = resolver_config(projeto_id, atividades)
+    _preencher_alvo(r["config"], atividades)
+    return {**r, "candidatas": candidatas_alvo(atividades)}
+
+
+def _preencher_alvo(cfg, atividades):
+    """Configuração sugerida, padrão ou antiga só tem o código do alvo: completa
+    com ID e nome, que é o que a tela e o cálculo usam."""
+    if not cfg.get("alvo"):
+        a = _indice_wbs(atividades).get(_norm_wbs(cfg.get("alvo_wbs")))
+        cfg["alvo"] = {"id": a["id"], "nome": a["nome"]} if a else None
 
 
 def validar_config(cfg):
     if not isinstance(cfg, dict):
         raise RotaFolhaError("Configuração inválida.")
-    limpo = {}
-    for k in ("alvo_wbs", "marco_corte_wbs"):
-        v = (cfg.get(k) or "").strip()
-        if k == "alvo_wbs" and not v:
-            raise RotaFolhaError("Informe o código WBS da atividade-alvo.")
-        limpo[k] = v
+    alvo_id = str((cfg.get("alvo") or {}).get("id") or "").strip()
+    if not alvo_id:
+        raise RotaFolhaError("Escolha a atividade-alvo.")
+    limpo = {"alvo": {"id": alvo_id}, "marco_corte_wbs": (cfg.get("marco_corte_wbs") or "").strip()}
     for k, lo, hi in (("folga_alerta_dias", 0, 120), ("janela_ritmo_semanas", 4, 52)):
         try:
             limpo[k] = max(lo, min(hi, int(cfg.get(k, CONFIG_PADRAO[k]))))
@@ -263,12 +387,22 @@ def validar_config(cfg):
 
 def salvar_config(projeto_id, cfg):
     cfg = validar_config(cfg)
-    por_wbs = _indice_wbs(_atividades_para_config(projeto_id))
-    for k, rotulo in (("alvo_wbs", "Atividade-alvo"), ("marco_corte_wbs", "Marco de corte")):
-        if cfg[k] and _norm_wbs(cfg[k]) not in por_wbs:
-            raise RotaFolhaError(f"{rotulo}: não há atividade com o código WBS {cfg[k]} no cronograma.")
-    # nomes de hoje, para perceber depois se um código mudou de dono
-    cfg["nomes"] = {c: por_wbs[c]["nome"] for c in _codigos_config(cfg) if c in por_wbs}
+    atividades = _atividades_para_config(projeto_id)
+    por_wbs = _indice_wbs(atividades)
+    alvo = next((a for a in atividades if a["id"] == cfg["alvo"]["id"]), None)
+    if not alvo:
+        raise RotaFolhaError("A atividade-alvo escolhida não está mais no cronograma. Recarregue a página e escolha de novo.")
+    if not _pode_ser_alvo(alvo):
+        raise RotaFolhaError(f"A atividade {_rotulo(alvo)} não pode ser o alvo: marque-a antes como Master ou "
+                             "Entregável no Cronograma.")
+    cfg["alvo"]["nome"] = alvo["nome"]
+    cfg["alvo_wbs"] = alvo.get("codigo_wbs") or ""
+    corte = cfg["marco_corte_wbs"]
+    if corte and _norm_wbs(corte) not in por_wbs:
+        raise RotaFolhaError(f"Marco de corte: não há atividade com o código WBS {corte} no cronograma.")
+    # ID e nome de hoje de cada código, para reencontrar depois de renumerar ou recarregar
+    cfg["refs"] = {c: {"id": por_wbs[c]["id"], "nome": por_wbs[c]["nome"]}
+                   for c in _codigos_config(cfg) if c in por_wbs}
     db.execute(
         "INSERT INTO rota_folha_config (projeto_id, config, atualizado_em) "
         f"VALUES ({db.q(projeto_id)}, {db.q(json.dumps(cfg, ensure_ascii=False))}::jsonb, now()) "
@@ -487,7 +621,7 @@ def calcular(projeto_id, hoje=None):
     atividades = db.fetch_all(f"""
         SELECT a.id, a.codigo_wbs, a.nome, a.status, a.percentual_concluido, a.prazo_horas,
                a.dtini_prev, a.dtfim_prev, a.dtini_real, a.dtfim_real, a.atividade_pai_id,
-               a.atualizado_em, a.data_execucao_fixada,
+               a.atualizado_em, a.data_execucao_fixada, a.eh_atividade_master, a.eh_entregavel,
                (SELECT string_agg(r.nome, ', ' ORDER BY r.nome)
                   FROM atividade_recurso ar JOIN recursos r ON r.id = ar.recurso_id
                  WHERE ar.atividade_id = a.id) AS responsaveis
@@ -497,18 +631,27 @@ def calcular(projeto_id, hoje=None):
         raise RotaFolhaError("Projeto sem atividades no cronograma.")
     resolvida = resolver_config(projeto_id, atividades)
     cfg = resolvida["config"]
+    if resolvida["origem"] == "alvo_perdido":
+        raise RotaFolhaError(resolvida["avisos"][0])
+    _preencher_alvo(cfg, atividades)
     by_id = {a["id"]: a for a in atividades}
     for a in atividades:
         a["_wbs"] = _norm_wbs(a.get("codigo_wbs"))
     by_wbs = _indice_wbs(atividades)
 
-    alvo = by_wbs.get(_norm_wbs(cfg["alvo_wbs"]))
+    alvo = by_id.get((cfg["alvo"] or {}).get("id"))
     if not alvo:
         raise RotaFolhaError(f"Atividade-alvo com WBS {cfg['alvo_wbs']} não encontrada no cronograma, e "
                              "nenhuma atividade chamada “Processamento da Folha Definitiva” foi localizada. "
-                             "Informe o código em “Configuração dos portões”.")
+                             "Escolha a atividade-alvo em “Configuração dos portões”.")
     corte = by_wbs.get(_norm_wbs(cfg.get("marco_corte_wbs"))) if cfg.get("marco_corte_wbs") else None
     corte = corte or alvo
+    avisos_alvo = []
+    corte_ini, alvo_fim = _parse_data(corte.get("dtini_prev")), _parse_data(alvo.get("dtfim_prev"))
+    if corte is not alvo and corte_ini and alvo_fim and corte_ini > alvo_fim:
+        avisos_alvo.append(f"O marco de corte ({_rotulo(corte)}) começa depois do fim da atividade-alvo; o início da "
+                           "própria atividade-alvo está sendo usado como prazo dos portões.")
+        corte = alvo
 
     # folhas: sem filhas por atividade_pai_id nem por código WBS
     com_filhas = {a["atividade_pai_id"] for a in atividades if a.get("atividade_pai_id")}
@@ -537,13 +680,19 @@ def calcular(projeto_id, hoje=None):
         fins = [proj[f]["fim_proj"] for f in folhas_de.get(a["id"], ()) if f in proj]
         return max(fins) if fins else (_parse_data(a.get("dtfim_prev")) or hoje)
 
-    # membros de cada portão (folhas não canceladas)
+    # membros de cada portão (folhas não canceladas). O alvo não é
+    # pré-requisito dele mesmo: sai do portão se estiver dentro de um.
+    folhas_alvo = folhas_de.get(alvo["id"]) or {alvo["id"]}
     portoes = []
     usados = set()
     for p in cfg["portoes"]:
         membros = [a for a in atividades
                    if a["status"] != "Cancelada" and eh_folha(a)
                    and any(_casa_prefixo(a["_wbs"], pre) for pre in p["prefixos"])]
+        if any(m["id"] in folhas_alvo for m in membros):
+            avisos_alvo.append(f"A atividade-alvo está dentro do portão “{p['nome']}” e não foi contada nele. Confira se "
+                               "esse portão é mesmo pré-requisito dela.")
+            membros = [m for m in membros if m["id"] not in folhas_alvo]
         usados.update(m["id"] for m in membros)
         portoes.append({**p, "_membros": membros})
 
@@ -573,7 +722,6 @@ def calcular(projeto_id, hoje=None):
                 g_virtual.add_edge(m["id"], PRAZO, tipo="FS", lag=0, virtual=True)
                 ligacoes_virtuais += 1
     ciclos_removidos += _quebrar_ciclos(g_virtual)
-    folhas_alvo = folhas_de.get(alvo["id"]) or {alvo["id"]}
     alvo_sem_pred = not any(list(g.predecessors(f)) for f in folhas_alvo if f in g)
 
     # prazo: os portões precisam fechar antes do INÍCIO planejado do marco de corte
@@ -694,14 +842,21 @@ def calcular(projeto_id, hoje=None):
     for rp in resultado_portoes:
         rp["semaforo"] = semaforo(rp["folga_dias"]) if rp["total"] else "cinza"
 
-    # data da atividade-alvo pela rede: plano deslocado pelo atraso do portão mais tardio
+    # data da atividade-alvo: o mais tarde entre o plano deslocado pelo atraso do
+    # portão mais tardio e a projeção das predecessoras dela mesma na rede. Um dia
+    # útil de diferença na projeção é arredondamento da duração, não atraso.
+    alvo_concluido = _concluida(alvo)
+    alvo_proprio = fim_proj(alvo)
+    if not alvo_concluido and dias_uteis_entre(alvo_fim_plan, alvo_proprio, non_working) <= 1:
+        alvo_proprio = alvo_fim_plan
+
     def alvo_para(fechamento_portoes):
-        if not fechamento_portoes:
-            return alvo_fim_plan
+        if alvo_concluido or not fechamento_portoes:
+            return alvo_proprio
         excesso = dias_uteis_entre(prazo_portoes, fechamento_portoes, non_working)
         if excesso <= 0:
-            return alvo_fim_plan
-        return _offset_dias_uteis(alvo_fim_plan, non_working, excesso)
+            return alvo_proprio
+        return max(alvo_proprio, _offset_dias_uteis(alvo_fim_plan, non_working, excesso))
 
     com_data = [rp for rp in resultado_portoes if rp["fechamento_projetado"]]
     gargalo = min(com_data, key=lambda rp: rp["folga_dias"]) if com_data else None
@@ -792,7 +947,14 @@ def calcular(projeto_id, hoje=None):
     gargalo_ritmo = max((rp for rp in resultado_portoes if rp["total"]), key=chave_p50, default=None)
 
     # ------------------------------------------------------------ alertas
-    alertas = [{"tipo": "config", "texto": t} for t in resolvida["avisos"]]
+    alertas = [{"tipo": "config", "texto": t} for t in resolvida["avisos"] + avisos_alvo]
+    if alvo_concluido:
+        alertas.append({"tipo": "config", "texto":
+            f"A atividade-alvo ({_rotulo(alvo)}) já está concluída: a data mostrada é a real."})
+    elif alvo_proprio > alvo_fim_plan and alvo_rede == alvo_proprio:
+        alertas.append({"tipo": "rede", "texto":
+            "A data prevista vem das predecessoras da própria atividade-alvo no cronograma, que atrasam mais do que os "
+            "portões."})
     if alvo_sem_pred:
         alertas.append({"tipo": "rede", "texto":
             f"A atividade-alvo ({alvo.get('codigo_wbs')}) não tem predecessoras no cronograma. "
@@ -832,12 +994,15 @@ def calcular(projeto_id, hoje=None):
         "config": cfg,
         "config_origem": resolvida["origem"],
         "config_sugerida": resolvida["sugerida"],
+        "candidatas": candidatas_alvo(atividades),
         "alvo": {
             "id": alvo["id"], "codigo_wbs": alvo.get("codigo_wbs"), "nome": alvo["nome"],
             "fim_planejado": alvo_fim_plan.isoformat(),
             "fim_previsto_rede": alvo_rede.isoformat() if alvo_rede else None,
             "folga_rede_dias": dias_uteis_entre(alvo_rede, alvo_fim_plan, non_working) if alvo_rede else None,
-            "proxima_janela_mensal": (lambda j: j.isoformat() if j else None)(_proxima_janela_mensal(alvo_fim_plan, alvo_rede)),
+            "proxima_janela_mensal": (lambda j: j.isoformat() if j else None)(
+                _proxima_janela_mensal(alvo_fim_plan, alvo_rede)
+                if _eh_folha_definitiva(alvo["nome"]) and not alvo_concluido else None),
             "faixa_ritmo": faixa_alvo,
             # quando algum portão não tem ritmo medido, a faixa acima fica sem data;
             # esta usa a data da rede para esses portões (piso otimista, não previsão)
