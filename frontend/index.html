@@ -1438,7 +1438,7 @@
     <h2 class="view-title">Rota para a folha definitiva</h2>
     <div class="view-sub">
       <span class="rf-estimativa">Estimativa</span>
-      Previsão de quando a folha definitiva pode de fato acontecer, a partir dos pré-requisitos (portões) e do andamento real do cronograma. Não é compromisso de data: muda sempre que o cronograma é atualizado. O método está explicado no fim da página.
+      Previsão de quando a folha definitiva pode de fato acontecer, a partir dos pré-requisitos (portões) e do andamento real do cronograma. Não é compromisso de data: muda sempre que o cronograma é atualizado. O método está explicado no fim da página. A atividade usada como alvo é escolhida em “Configuração dos portões”.
     </div>
     <div class="muted" id="rota-status" style="margin-bottom:10px;">Carregando…</div>
     <div class="rf-hero" id="rf-hero"></div>
@@ -1456,7 +1456,7 @@
       <summary style="cursor:pointer;font-weight:700;">Como a previsão é calculada</summary>
       <div style="font-size:13px;line-height:1.55;margin-top:10px;">
         <p><b>Portões.</b> A folha definitiva só pode acontecer com os pré-requisitos cumpridos. Cada portão reúne as atividades do cronograma cujo código WBS começa pelos prefixos configurados (abaixo). Só contam atividades sem filhas; atividades canceladas ficam de fora.</p>
-        <p><b>Previsão pela rede (cronograma).</b> Cada atividade em aberto é projetada a partir de hoje: concluída usa a data real; em andamento extrapola o ritmo do % lançado; não iniciada começa depois das predecessoras (ou hoje, se o início previsto já passou). Dependências ligadas a uma atividade-pai valem para as filhas dela. O fechamento de um portão é o maior fim projetado entre as suas atividades. Os portões precisam fechar antes do início do marco de corte (Go Live); se fecharem depois, a folha definitiva é empurrada pelos mesmos dias úteis. Quando o cronograma não liga um portão ao marco, o painel cria uma ligação virtual e avisa.</p>
+        <p><b>Previsão pela rede (cronograma).</b> Cada atividade em aberto é projetada a partir de hoje: concluída usa a data real; em andamento extrapola o ritmo do % lançado; não iniciada começa depois das predecessoras (ou hoje, se o início previsto já passou). Dependências ligadas a uma atividade-pai valem para as filhas dela. O fechamento de um portão é o maior fim projetado entre as suas atividades. Os portões precisam fechar antes do início do marco de corte (Go Live); se fecharem depois, a atividade-alvo é empurrada pelos mesmos dias úteis. Se as predecessoras da própria atividade-alvo atrasarem mais que os portões, vale a data delas. Quando o cronograma não liga um portão ao marco, o painel cria uma ligação virtual e avisa.</p>
         <p><b>Folga.</b> Dias úteis entre o fechamento projetado e o prazo dos portões. Verde: folga confortável. Amarelo: abaixo do limite configurado. Vermelho: negativa, ou seja, não cabe mais no prazo. O portão com menor folga é o gargalo.</p>
         <p><b>Faixa pelo ritmo real.</b> Para cada portão, conta-se quantas atividades foram concluídas por semana nas últimas semanas e simulam-se milhares de futuros possíveis sorteando semanas desse histórico até zerar o que falta (método Monte Carlo de vazão). Otimista = 15% dos cenários terminam antes; provável = metade; pessimista = 85% terminam antes. Esse método ignora a estimativa de duração de cada tarefa e olha só o que o time de fato vem entregando. Ele trata todas as atividades como do mesmo tamanho e depende de % e data real estarem em dia.</p>
         <p><b>Janela mensal.</b> A folha é mensal: se a data projetada passa da planejada, a próxima oportunidade real é a mesma data no(s) mês(es) seguinte(s).</p>
@@ -1466,7 +1466,8 @@
       <summary style="cursor:pointer;font-weight:700;">Configuração dos portões</summary>
       <div style="font-size:12.5px;margin:10px 0;" class="muted">Prefixos WBS separados por vírgula (ex.: 7.1, 7.2 inclui 7.1.1, 7.1.2…). “Usar ritmo” liga a faixa pelo ritmo real para o portão; deixe desligado para portões sem histórico (ex.: paralelo).</div>
       <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:10px;">
-        <label>Atividade-alvo (WBS) <input type="text" id="rf-cfg-alvo" style="width:90px;"></label>
+        <label style="flex-basis:100%;">Atividade-alvo (★ Master ou 💰 Entregável) <select id="rf-cfg-alvo" style="min-width:340px;max-width:100%;"></select>
+          <span class="muted" id="rf-cfg-alvo-dica" style="display:block;font-size:12px;margin-top:4px;"></span></label>
         <label>Marco de corte (WBS) <input type="text" id="rf-cfg-corte" style="width:90px;"></label>
         <label>Alerta de folga (dias úteis) <input type="number" id="rf-cfg-folga" style="width:70px;"></label>
         <label>Janela do ritmo (semanas) <input type="number" id="rf-cfg-semanas" style="width:70px;"></label>
@@ -7474,7 +7475,7 @@ document.addEventListener("DOMContentLoaded", ()=>{
 // ================= ROTA DA FOLHA DEFINITIVA =================
 // Painel de portões (pré-requisitos) da folha definitiva — dados de
 // GET /api/rota-folha (backend/app/rota_folha_definitiva.py).
-let ROTA_FOLHA = null, ROTA_FOLHA_SEL = null, ROTA_FOLHA_SUGESTAO = null;
+let ROTA_FOLHA = null, ROTA_FOLHA_SEL = null, ROTA_FOLHA_SUGESTAO = null, ROTA_FOLHA_CANDIDATAS = [];
 function rfDias(n){ if(n==null) return "—"; return (n>0?"+":"")+n+" d.u."; }
 function rfFaixa(f){
   if(!f) return "—";
@@ -7494,6 +7495,7 @@ async function renderRotaFolha(){
     $("rf-detalhe").hidden = true;
     try{
       const c = await api(`/rota-folha/config?projeto_id=${PROJETO.id}`);
+      ROTA_FOLHA_CANDIDATAS = c.candidatas||[];
       rfPreencherConfig(c.config, c.sugerida); $("rf-config").open = true;
     }catch(e2){}
     return;
@@ -7529,6 +7531,7 @@ async function renderRotaFolha(){
     </button>`).join("");
   document.querySelectorAll("#rf-portoes .rf-portao").forEach(el=>el.addEventListener("click", ()=>rfSelecionar(el.dataset.chave)));
   if(ROTA_FOLHA_SEL) rfSelecionar(ROTA_FOLHA_SEL, true); else rfSelecionar(r.gargalo_rede, true);
+  ROTA_FOLHA_CANDIDATAS = r.candidatas||[];
   rfPreencherConfig(r.config, r.config_sugerida);
   if(r.config_origem!=="salva") $("rf-config").open = true;
 }
@@ -7550,9 +7553,20 @@ function rfSelecionar(chave, semRolar){
     : `<tr class="empty-row"><td colspan="10">Nada em aberto neste portão.</td></tr>`;
   if(!semRolar) $("rf-detalhe").scrollIntoView({behavior:"smooth", block:"start"});
 }
+// Só Master/Entregável entram na lista. O valor é o ID da atividade: renumerar o
+// cronograma não muda a escolha (o backend reencontra pelo nome após nova carga).
+function rfPreencherAlvo(cfg){
+  const sel = $("rf-cfg-alvo"), lista = ROTA_FOLHA_CANDIDATAS;
+  const atual = cfg.alvo ? lista.find(c=>c.id===cfg.alvo.id) : lista.find(c=>c.codigo_wbs===cfg.alvo_wbs);
+  sel.innerHTML = `<option value="">Selecione a atividade-alvo…</option>` + lista.map(c=>
+    `<option value="${esc(c.id)}">${c.master?"★ ":""}${c.entregavel?"💰 ":""}${esc(c.codigo_wbs||"—")} · ${esc(c.nome)}${c.fim_previsto?` (fim ${fmtDate(c.fim_previsto)})`:""}</option>`).join("");
+  sel.value = atual ? atual.id : "";
+  $("rf-cfg-alvo-dica").textContent = (!atual && cfg.alvo ? `Alvo salvo: ${cfg.alvo.nome}, que não está nesta lista. ` : "")
+    + "Para incluir outra atividade na lista, abra-a no Cronograma e marque “Atividade master” ou “Entregável”.";
+}
 function rfPreencherConfig(cfg, sugestao){
   ROTA_FOLHA_SUGESTAO = sugestao||null; $("rf-cfg-sugerir").hidden = !sugestao;
-  $("rf-cfg-alvo").value = cfg.alvo_wbs||""; $("rf-cfg-corte").value = cfg.marco_corte_wbs||"";
+  rfPreencherAlvo(cfg); $("rf-cfg-corte").value = cfg.marco_corte_wbs||"";
   $("rf-cfg-folga").value = cfg.folga_alerta_dias; $("rf-cfg-semanas").value = cfg.janela_ritmo_semanas;
   $("rf-cfg-portoes").innerHTML = "";
   (cfg.portoes||[]).forEach(rfLinhaPortao);
@@ -7581,7 +7595,8 @@ document.addEventListener("DOMContentLoaded", ()=>{
       prefixos: d.querySelector('[data-f="prefixos"]').value.split(",").map(x=>x.trim()).filter(Boolean),
       usa_ritmo: d.querySelector('[data-f="usa_ritmo"]').checked,
     }));
-    const config = { alvo_wbs: $("rf-cfg-alvo").value.trim(), marco_corte_wbs: $("rf-cfg-corte").value.trim(),
+    if(!$("rf-cfg-alvo").value){ toast("Escolha a atividade-alvo.", true); return; }
+    const config = { alvo: {id: $("rf-cfg-alvo").value}, marco_corte_wbs: $("rf-cfg-corte").value.trim(),
       folga_alerta_dias: Number($("rf-cfg-folga").value), janela_ritmo_semanas: Number($("rf-cfg-semanas").value), portoes };
     try{
       await api("/rota-folha/config", {method:"PUT", body: JSON.stringify({projeto_id: PROJETO.id, config})});
