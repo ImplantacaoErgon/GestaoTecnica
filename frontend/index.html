@@ -346,7 +346,7 @@
      do site). */
   #view-comparacao-folha-dashboard .card{resize:both;overflow:auto;min-height:140px;min-width:280px;}
 
-  /* Rota da folha definitiva */
+  /* Rota Master/Entregável */
   .rf-hero{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:14px;}
   .rf-portoes{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-bottom:16px;}
   .rf-portao{background:var(--surface);border:1px solid var(--border);border-left:5px solid var(--text-faint);border-radius:12px;padding:14px 16px;box-shadow:var(--shadow);cursor:pointer;text-align:left;font-family:inherit;color:inherit;}
@@ -1028,7 +1028,7 @@
           <button data-view="dashboard-cronograma">📊 Visão Geral do Cronograma</button>
           <button data-view="cronograma">Cronograma</button>
           <button data-view="critico">Caminho Crítico</button>
-          <button data-view="rota-folha">🎯 Rota da Folha Definitiva</button>
+          <button data-view="rota-folha">🎯 Rota Master/Entregável</button>
           <button data-view="riscos">Riscos &amp; Marcos</button>
           <button data-view="calendario">📅 Calendário de Feriados</button>
         </div>
@@ -1433,12 +1433,12 @@
     </div>
   </section>
 
-  <!-- ============ ROTA DA FOLHA DEFINITIVA ============ -->
+  <!-- ============ ROTA MASTER/ENTREGÁVEL ============ -->
   <section class="view" id="view-rota-folha">
-    <h2 class="view-title">Rota para a folha definitiva</h2>
+    <h2 class="view-title">Rota Master/Entregável</h2>
     <div class="view-sub">
       <span class="rf-estimativa">Estimativa</span>
-      Previsão de quando a folha definitiva pode de fato acontecer, a partir dos pré-requisitos (portões) e do andamento real do cronograma. Não é compromisso de data: muda sempre que o cronograma é atualizado. O método está explicado no fim da página. A atividade usada como alvo é escolhida em “Configuração dos portões”.
+      Previsão de quando a atividade-alvo (Master ou entregável) pode de fato acontecer, a partir dos pré-requisitos (portões) e do andamento real do cronograma. Não é compromisso de data: muda sempre que o cronograma é atualizado. O método está explicado no fim da página. A atividade usada como alvo é escolhida em “Configuração dos portões”.
     </div>
     <div class="muted" id="rota-status" style="margin-bottom:10px;">Carregando…</div>
     <div class="rf-hero" id="rf-hero"></div>
@@ -1455,11 +1455,11 @@
     <details class="card" id="rf-metodo">
       <summary style="cursor:pointer;font-weight:700;">Como a previsão é calculada</summary>
       <div style="font-size:13px;line-height:1.55;margin-top:10px;">
-        <p><b>Portões.</b> A folha definitiva só pode acontecer com os pré-requisitos cumpridos. Cada portão reúne as atividades do cronograma cujo código WBS começa pelos prefixos configurados (abaixo). Só contam atividades sem filhas; atividades canceladas ficam de fora.</p>
+        <p><b>Portões.</b> A atividade-alvo só pode acontecer com os pré-requisitos cumpridos. Cada portão reúne as atividades do cronograma cujo código WBS começa pelos prefixos configurados (abaixo). Só contam atividades sem filhas; atividades canceladas ficam de fora.</p>
         <p><b>Previsão pela rede (cronograma).</b> Cada atividade em aberto é projetada a partir de hoje: concluída usa a data real; em andamento extrapola o ritmo do % lançado; não iniciada começa depois das predecessoras (ou hoje, se o início previsto já passou). Dependências ligadas a uma atividade-pai valem para as filhas dela. O fechamento de um portão é o maior fim projetado entre as suas atividades. Os portões precisam fechar antes do início do marco de corte (Go Live); se fecharem depois, a atividade-alvo é empurrada pelos mesmos dias úteis. Se as predecessoras da própria atividade-alvo atrasarem mais que os portões, vale a data delas. Quando o cronograma não liga um portão ao marco, o painel cria uma ligação virtual e avisa.</p>
         <p><b>Folga.</b> Dias úteis entre o fechamento projetado e o prazo dos portões. Verde: folga confortável. Amarelo: abaixo do limite configurado. Vermelho: negativa, ou seja, não cabe mais no prazo. O portão com menor folga é o gargalo.</p>
         <p><b>Faixa pelo ritmo real.</b> Para cada portão, conta-se quantas atividades foram concluídas por semana nas últimas semanas e simulam-se milhares de futuros possíveis sorteando semanas desse histórico até zerar o que falta (método Monte Carlo de vazão). Otimista = 15% dos cenários terminam antes; provável = metade; pessimista = 85% terminam antes. Esse método ignora a estimativa de duração de cada tarefa e olha só o que o time de fato vem entregando. Ele trata todas as atividades como do mesmo tamanho e depende de % e data real estarem em dia.</p>
-        <p><b>Janela mensal.</b> A folha é mensal: se a data projetada passa da planejada, a próxima oportunidade real é a mesma data no(s) mês(es) seguinte(s).</p>
+        <p><b>Janela mensal.</b> Só quando o alvo é a folha definitiva, que é mensal: se a data projetada passa da planejada, a próxima oportunidade real é a mesma data no(s) mês(es) seguinte(s).</p>
       </div>
     </details>
     <details class="card" id="rf-config">
@@ -7472,8 +7472,8 @@ document.addEventListener("DOMContentLoaded", ()=>{
   });
 });
 
-// ================= ROTA DA FOLHA DEFINITIVA =================
-// Painel de portões (pré-requisitos) da folha definitiva — dados de
+// ================= ROTA MASTER/ENTREGÁVEL =================
+// Painel de portões (pré-requisitos) da atividade-alvo — dados de
 // GET /api/rota-folha (backend/app/rota_folha_definitiva.py).
 let ROTA_FOLHA = null, ROTA_FOLHA_SEL = null, ROTA_FOLHA_SUGESTAO = null, ROTA_FOLHA_CANDIDATAS = [];
 function rfDias(n){ if(n==null) return "—"; return (n>0?"+":"")+n+" d.u."; }

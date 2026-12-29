@@ -5505,8 +5505,8 @@ def create_app():
             return jsonify({"erro": str(e)}), 400
         return jsonify(resultado)
 
-    # ------------------------------------------------ rota da folha definitiva
-    # Painel "Rota para a folha definitiva" (Cronograma ›): portões
+    # ------------------------------------------------ rota master/entregável
+    # Painel "Rota Master/Entregável" (Cronograma ›): portões
     # (pré-requisitos) da atividade-alvo, previsão pela rede a partir de hoje e
     # faixa pelo ritmo real — ver app/rota_folha_definitiva.py.
     @app.get("/api/rota-folha")
