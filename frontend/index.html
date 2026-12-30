@@ -1198,7 +1198,7 @@
 
     <div class="card">
       <div class="vex-module-head"><h3>Avanço do cronograma — planejado × realizado (acumulado)</h3>
-        <span class="muted" style="font-size:11.5px;" title="Cada ponto é o % acumulado de atividades com prazo previsto (linha cinza) ou concluídas de fato (linha laranja) até o fim daquela quinzena (dia 15 ou último dia do mês; na quinzena atual, até hoje). Onde a linha laranja fica abaixo da cinza, o projeto está atrasado em relação ao plano.">ⓘ como ler</span>
+        <span class="muted" style="font-size:11.5px;" title="Cada ponto é o % acumulado de atividades com prazo previsto (linha cinza) ou concluídas de fato (linha laranja) até o fim daquela quinzena (dia 15 ou último dia do mês; na quinzena atual, até hoje). A linha laranja vai só até hoje; a cinza segue até o fim do plano. Onde a laranja fica abaixo da cinza, o projeto está atrasado em relação ao plano.">ⓘ como ler</span>
       </div>
       <div class="vex-legend" id="vex-scurve-legend"></div>
       <div class="vex-svg-wrap" id="vex-scurve-chart"></div>
@@ -6134,29 +6134,43 @@ function _vexRenderCurvaS(curva){
     <line x1="${x(hojeIdx).toFixed(1)}" x2="${x(hojeIdx).toFixed(1)}" y1="${padT}" y2="${H-padB}" stroke="var(--text-faint)" stroke-width="1" stroke-dasharray="3,3"></line>
     <text class="vex-axis-label" x="${x(hojeIdx).toFixed(1)}" y="${padT-2}" text-anchor="middle">hoje</text>` : "";
 
-  const ultimoPlan = curva.planejado[n-1], ultimoReal = curva.realizado[n-1];
-  const xFim = x(n-1);
+  // O Realizado para em "hoje": repetir o último valor nas quinzenas futuras
+  // desenhava uma reta até o fim do plano, como se o projeto fosse estacionar.
+  // hojeIdx<0 = o eixo inteiro está no futuro, então ainda não há o que desenhar.
+  const realizadoAteHoje = curva.realizado.slice(0, hojeIdx+1);
+  const temReal = realizadoAteHoje.length>0;
+  const realNoFim = hojeIdx===n-1;
+  const ultimoPlan = curva.planejado[n-1], ultimoReal = temReal ? curva.realizado[hojeIdx] : null;
+  const xFim = x(n-1), xReal = temReal ? x(hojeIdx) : null;
   // Rótulos de valor ficam à ESQUERDA do ponto final (anchor "end"), nunca à
   // direita — evita que o texto vaze pra fora do viewBox/cartão no mês mais
   // recente (ponta direita do gráfico). Se os dois valores ficarem muito
   // próximos verticalmente, afasta um do outro pra não sobrepor o texto
   // (nunca empilha os rótulos "fora" da marca, como a skill de dataviz pede).
-  let yPlanLabel = y(ultimoPlan), yRealLabel = y(ultimoReal);
-  if(Math.abs(yPlanLabel - yRealLabel) < 12){
+  let yPlanLabel = y(ultimoPlan), yRealLabel = temReal ? y(ultimoReal) : null;
+  let xRealLabel = xFim-9, ancoraReal = "end";
+  if(realNoFim && Math.abs(yPlanLabel - yRealLabel) < 12){
     const meio = (yPlanLabel + yRealLabel)/2;
     if(yPlanLabel <= yRealLabel){ yPlanLabel = meio-6; yRealLabel = meio+6; }
     else { yPlanLabel = meio+6; yRealLabel = meio-6; }
+  } else if(temReal && !realNoFim){
+    // Ponto no meio do gráfico: o rótulo vai pro lado livre da linha cinza —
+    // abaixo/direita quando atrasado ou em dia, acima/esquerda quando adiantado.
+    if(ultimoReal > curva.planejado[hojeIdx]){ xRealLabel = xReal-7; yRealLabel -= 10; }
+    else { xRealLabel = xReal+7; ancoraReal = "start"; yRealLabel = Math.min(yRealLabel+11, H-padB-7); }
   }
+  const pontoReal = temReal ? `
+    <circle cx="${xReal.toFixed(1)}" cy="${y(ultimoReal).toFixed(1)}" r="4" fill="var(--series-2)" stroke="var(--surface)" stroke-width="2"><title>Realizado até hoje: ${ultimoReal}%</title></circle>
+    <text class="vex-value-label" x="${xRealLabel.toFixed(1)}" y="${(yRealLabel+3).toFixed(1)}" text-anchor="${ancoraReal}" style="fill:var(--series-2);">${ultimoReal}%</text>` : "";
 
   wrap.innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;overflow:visible;">
     ${gridLines}
     ${linhaHoje}
     <path d="${pathFrom(curva.planejado)}" fill="none" stroke="var(--text-faint)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"></path>
-    <path d="${pathFrom(curva.realizado)}" fill="none" stroke="var(--series-2)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"></path>
+    <path d="${pathFrom(realizadoAteHoje)}" fill="none" stroke="var(--series-2)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"></path>
     <circle cx="${xFim.toFixed(1)}" cy="${y(ultimoPlan).toFixed(1)}" r="4" fill="var(--text-faint)" stroke="var(--surface)" stroke-width="2"><title>Planejado: ${ultimoPlan}%</title></circle>
-    <circle cx="${xFim.toFixed(1)}" cy="${y(ultimoReal).toFixed(1)}" r="4" fill="var(--series-2)" stroke="var(--surface)" stroke-width="2"><title>Realizado: ${ultimoReal}%</title></circle>
     <text class="vex-value-label" x="${(xFim-9).toFixed(1)}" y="${(yPlanLabel+3).toFixed(1)}" text-anchor="end" style="fill:var(--text-muted);">${ultimoPlan}%</text>
-    <text class="vex-value-label" x="${(xFim-9).toFixed(1)}" y="${(yRealLabel+3).toFixed(1)}" text-anchor="end" style="fill:var(--series-2);">${ultimoReal}%</text>
+    ${pontoReal}
     ${xLabels}
   </svg>`;
   if(curva.concluidasSemData>0){
