@@ -23,8 +23,8 @@ as variáveis de pasta de cada integração) para o passo a passo completo.
 
 Sem GOOGLE_SERVICE_ACCOUNT_JSON configurada, o resto do sistema funciona
 normalmente — só o botão que depende disso (e nada mais) devolve um erro
-explicando o que falta, seguindo o mesmo padrão já usado pro Relatório
-Executivo/IA (ANTHROPIC_API_KEY) e pro "Esqueci a senha" (SMTP_*).
+explicando o que falta, seguindo o mesmo padrão já usado pro "Perguntar à
+IA" (ANTHROPIC_API_KEY) e pro "Esqueci a senha" (SMTP_*).
 
 Por padrão, lê o arquivo MAIS RECENTEMENTE MODIFICADO dentro da pasta
 configurada — não um nome fixo — porque o cliente sobe revisões da planilha
@@ -144,7 +144,7 @@ def _google_libs():
     usados aqui, todos num lugar só — de propósito: quem não usa nenhuma
     dessas integrações não precisa ter esses pacotes instalados pra o resto
     do sistema funcionar (mesmo espírito do ANTHROPIC_API_KEY ausente não
-    travar o resto do relatório executivo). Qualquer chamador (inclusive
+    travar o resto do sistema). Qualquer chamador (inclusive
     _baixar_conteudo, que também precisa de MediaIoBaseDownload) passa por
     aqui, então o ModuleNotFoundError nunca escapa cru — sempre vira
     GoogleDriveError com a mensagem de instalação."""

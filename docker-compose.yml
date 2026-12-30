@@ -34,10 +34,9 @@ services:
       PGUSER: ${PGUSER:-postgres}
       PGPASSWORD: ${PGPASSWORD:-app}
       PGDATABASE: ${PGDATABASE:-app_db}
-      # Relatório Executivo (IA) do Dashboard — opcional. Sem isso configurado, o
-      # resto do sistema funciona normalmente; só o botão de gerar relatório
-      # devolve um erro explicando o que falta. Veja o README, seção
-      # "Relatório Executivo (IA)", para como obter a chave.
+      # "Perguntar à IA" (tela Analisar Requisitos) — opcional. Sem isso
+      # configurado, o resto do sistema funciona normalmente; só esse botão
+      # devolve um erro explicando o que falta. Veja o .env.example.
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-sonnet-4-5-20250929}
       # Login e cadastro de usuários — SECRET_KEY assina o cookie de sessão.

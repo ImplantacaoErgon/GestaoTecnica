@@ -1,13 +1,12 @@
 """
 Relatório de Horas dos Recursos (apontamento de horas em "Minhas
-atividades") — gerado a partir do Dashboard, ao lado do Relatório
-Executivo (IA).
+atividades") — gerado a partir do Dashboard.
 
-Diferente do Relatório Executivo, este é 100% determinístico (só monta e
+É 100% determinístico (só monta e
 formata dados que já existem em `atividade_horas_dia` — nenhuma IA
 envolvida) e gerado na hora, sem persistir nada no banco: os filtros
 (recurso, período) mudam a cada geração, então não faz sentido guardar
-histórico como no relatório executivo.
+histórico.
 
 Escopo: como "Minhas atividades" (ver docstring de
 `backend/app/minhas_atividades.py`), este relatório traz o apontamento em

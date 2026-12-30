@@ -21,7 +21,7 @@ Diferente da busca por palavra-chave já existente (app/manuais.py) — que só
 casa texto contra as páginas dos manuais, sem entender a pergunta — aqui o
 texto dos requisitos SELECIONADOS + a pergunta em linguagem natural vão para
 a API da Anthropic, que responde com base neles. Mesmo espírito da busca por
-palavra-chave e do Relatório Executivo (app/relatorio_executivo.py): a
+palavra-chave: a
 resposta é sempre um CANDIDATO para revisão do consultor, nunca uma decisão
 automática de escopo — TR é documento contratual, uma resposta errada tratada
 como definitiva pode virar discussão contratual de verdade com o cliente. Por
@@ -29,18 +29,15 @@ isso o prompt abaixo pede explicitamente à IA para citar o código de cada
 requisito em que baseou a resposta, e para deixar claro que a palavra final é
 do consultor quando a pergunta envolver escopo.
 
-Reaproveita a mesma configuração do Relatório Executivo
-(ANTHROPIC_API_KEY/ANTHROPIC_MODEL, ver .env.example) — nenhuma variável de
-ambiente nova pra Anthropic. Uma única chave/conta da Anthropic para o
-backend inteiro (não por projeto/cliente) — mesmo modelo já usado em
-relatorio_executivo.py.
+Usa ANTHROPIC_API_KEY/ANTHROPIC_MODEL (ver .env.example). Uma única chave/conta da Anthropic para o
+backend inteiro (não por projeto/cliente).
 
 105ª/106ª rodada — pedido do usuário (depois de ver o recurso ficar
 indisponível por falta de crédito na Anthropic, 99ª/100ª rodada): "tem como
 usar a Anthropic e/ou OpenAI se uma não puder? Caso não tenha créditos a
 Anthropic usar a OpenAI?" A chamada de IA em si (com o fallback automático
 pra OpenAI quando configurado) saiu deste arquivo e virou
-app/ia_provider.py, compartilhado com relatorio_executivo.py — ver aquele
+app/ia_provider.py — ver aquele
 módulo para os detalhes de como o fallback funciona e quais variáveis de
 ambiente ele usa (ANTHROPIC_API_KEY/ANTHROPIC_MODEL, OPENAI_API_KEY/
 OPENAI_MODEL).

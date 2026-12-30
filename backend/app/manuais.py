@@ -6,9 +6,8 @@ Escopo desta primeira versão (24ª/25ª rodadas de implantação): busca por
 PALAVRA-CHAVE, sem nenhuma chamada de IA — usa só o suporte nativo de busca
 textual do Postgres (tsvector/tsquery/ts_rank/ts_headline, configuração
 "portuguese"), que já lida com plural/conjugação/acentuação sem precisar de
-extensão nenhuma no banco. Nada aqui chama a API da Anthropic (esse é o
-único módulo de análise do sistema que NÃO usa IA — comparar com
-relatorio_executivo.py).
+extensão nenhuma no banco. Nada aqui chama a API da Anthropic (comparar com
+requisitos_ia.py, que usa).
 
 Fluxo:
   1. Um manual (PDF) é enviado em Configurações > Manuais do Sistema —

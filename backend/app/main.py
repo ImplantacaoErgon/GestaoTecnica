@@ -12,7 +12,7 @@ from datetime import datetime, date, timedelta
 
 from flask import Flask, request, jsonify, send_from_directory, send_file, abort, session
 
-from . import db, caminho_critico, tr_parser, cronograma_import, cronograma_versoes, cronograma_replanejamento, cronograma_edicao_lote, cronograma_renumeracao, cronograma_anomalias, cronograma_export, cronograma_export_xml, cronograma_export_msproject, cronograma_mpp, cronograma_export_monday, cronograma_comparacao, relatorio_executivo, relatorio_pdf, dashboard_pdf, auth, minhas_atividades, relatorio_atividades, manuais, auditoria, rubricas_import, rubricas_reconciliacao, rubricas_depara_analise, drive_rubricas, rubricas_auto_update, comparacao_folha, comparacao_folha_import, comparacao_folha_dashboard_snapshots, comparacao_folha_rubrica_situacao_export, google_drive, migracao_quadro_export, requisitos_ia, migracao_rejeicoes, migracao_rejeicoes_import, migracao_rejeicoes_analise, migracao_depara, ciclos_migracao_import, pendencias_pdf, rota_folha_definitiva
+from . import db, caminho_critico, tr_parser, cronograma_import, cronograma_versoes, cronograma_replanejamento, cronograma_edicao_lote, cronograma_renumeracao, cronograma_anomalias, cronograma_export, cronograma_export_xml, cronograma_export_msproject, cronograma_mpp, cronograma_export_monday, cronograma_comparacao, relatorio_executivo, dashboard_pdf, auth, minhas_atividades, relatorio_atividades, manuais, auditoria, rubricas_import, rubricas_reconciliacao, rubricas_depara_analise, drive_rubricas, rubricas_auto_update, comparacao_folha, comparacao_folha_import, comparacao_folha_dashboard_snapshots, comparacao_folha_rubrica_situacao_export, google_drive, migracao_quadro_export, requisitos_ia, migracao_rejeicoes, migracao_rejeicoes_import, migracao_rejeicoes_analise, migracao_depara, ciclos_migracao_import, pendencias_pdf, rota_folha_definitiva
 
 UPLOAD_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "uploads")
 FRONTEND_DIR = os.environ.get(
@@ -886,7 +886,7 @@ def validar_consistencia_conclusao(atual, data, relato_para_concluir_sem_data=Fa
     precisam andar sempre juntos. Sem essa checagem dá pra marcar 100% deixando o
     Status em "Não iniciada" (foi exatamente o que aconteceu num teste do usuário na
     28ª rodada), o que quebra a projeção de prazo do card "Atividades master" do
-    Dashboard/Relatório Executivo — ela só reconhece uma atividade como concluída pelo
+    Dashboard — ela só reconhece uma atividade como concluída pelo
     campo Status, então ficava reprojetando data (e mostrando atraso) pra uma atividade
     que já estava pronta.
 
@@ -5036,10 +5036,9 @@ def create_app():
     def relatorio_atividades_master():
         """Previsão de conclusão das atividades marcadas como ★ master (ver
         atividades.eh_atividade_master), pro card do Dashboard — reaproveita
-        relatorio_executivo.coletar_dados_projeto()/_projetar_datas() (a mesma
-        reprojeção "conforme o andamento" usada no Relatório Executivo), sem
-        chamar IA nenhuma: é só a parte numérica/determinística daquele
-        cálculo, então pode ser recarregada toda vez que o Dashboard abre, de
+        relatorio_executivo.coletar_dados_projeto()/_projetar_datas() (a
+        reprojeção "conforme o andamento"), sem chamar IA nenhuma: é cálculo
+        determinístico, então pode ser recarregada toda vez que o Dashboard abre, de
         graça. "fim_previsto_no_plano" é a data do cronograma (dtfim_prev,
         nunca muda sozinha); "fim_projetado" é a reprojeção a partir do que
         já aconteceu de verdade (conclusões, % executado, bloqueios,
@@ -5068,73 +5067,9 @@ def create_app():
         anomalias = cronograma_anomalias.detectar(pid, STATUS_FAMILIA_CONCLUIDA)
         return jsonify({"anomalias": anomalias, "total": len(anomalias)})
 
-    # ------------------------------------------------- relatório executivo (IA)
-    @app.get("/api/relatorios/executivo")
-    def relatorio_executivo_listar():
-        """Histórico (sem o conteúdo completo, só o essencial pra montar uma lista
-        de 'relatórios anteriores' no Dashboard)."""
-        pid = request.args.get("projeto_id")
-        if not pid:
-            return jsonify({"erro": "projeto_id é obrigatório"}), 400
-        sql = (
-            f"SELECT id, gerado_em, modelo_ia, gerado_por FROM relatorios_executivos "
-            f"WHERE projeto_id = {db.q(pid)} ORDER BY gerado_em DESC LIMIT 20"
-        )
-        return jsonify(db.fetch_all(sql))
-
-    @app.get("/api/relatorios/executivo/<id>")
-    def relatorio_executivo_obter(id):
-        row = db.fetch_one(f"SELECT * FROM relatorios_executivos WHERE id = {db.q(id)}")
-        if not row:
-            abort(404)
-        return jsonify(row)
-
-    @app.post("/api/relatorios/executivo/gerar")
-    def relatorio_executivo_gerar():
-        data = request.get_json(force=True)
-        projeto_id = data.get("projeto_id")
-        if not projeto_id:
-            return jsonify({"erro": "projeto_id é obrigatório"}), 400
-        gerado_por = data.get("gerado_por")
-        print(f"[relatorio_executivo] iniciando geração para projeto {projeto_id}...", flush=True)
-        try:
-            row = relatorio_executivo.gerar_relatorio(projeto_id, gerado_por=gerado_por)
-        except relatorio_executivo.RelatorioExecutivoError as e:
-            print(f"[relatorio_executivo] erro esperado: {e}", flush=True)
-            return jsonify({"erro": str(e)}), 400
-        except db.DbError:
-            raise
-        except Exception as e:
-            print(f"[relatorio_executivo] ERRO INESPERADO: {e}", flush=True)
-            import traceback
-            traceback.print_exc()
-            return jsonify({"erro": f"Falha inesperada ao gerar o relatório: {e}"}), 500
-        print(f"[relatorio_executivo] relatório {row['id']} gerado com sucesso.", flush=True)
-        return jsonify(row), 201
-
-    @app.get("/api/relatorios/executivo/<id>/pdf")
-    def relatorio_executivo_pdf(id):
-        row = db.fetch_one(f"SELECT * FROM relatorios_executivos WHERE id = {db.q(id)}")
-        if not row:
-            abort(404)
-        if isinstance(row.get("dados_enviados"), str):
-            row["dados_enviados"] = json.loads(row["dados_enviados"])
-        try:
-            pdf_bytes = relatorio_pdf.gerar_pdf_bytes(row)
-        except Exception as e:
-            print(f"[relatorio_executivo] erro ao gerar PDF do relatório {id}: {e}", flush=True)
-            import traceback
-            traceback.print_exc()
-            return jsonify({"erro": f"Falha ao gerar o PDF: {e}"}), 500
-        nome_arquivo = f"relatorio-executivo-{row['gerado_em'][:10] if isinstance(row['gerado_em'], str) else id}.pdf"
-        return send_file(
-            io.BytesIO(pdf_bytes), mimetype="application/pdf",
-            as_attachment=True, download_name=nome_arquivo,
-        )
-
     # ------------------------------------------------- PDF do Dashboard (139ª rodada)
-    # Pedido do usuário (verbatim): "Gere um PDF da pagina de Dashboard" — diferente
-    # do Relatório Executivo (IA, acima), este PDF nunca chama IA nenhuma: é gerado
+    # Pedido do usuário (verbatim): "Gere um PDF da pagina de Dashboard" — este
+    # PDF nunca chama IA nenhuma: é gerado
     # na hora (sem persistir nada — mesmo padrão de relatorio_atividades_pdf, abaixo),
     # com os mesmos números que a Visão Executiva mostra, direto em quadros/tabelas.
     @app.get("/api/relatorios/dashboard/pdf")
@@ -5166,7 +5101,7 @@ def create_app():
     # ------------------------------------ relatório de minhas atividades
     # Apontamento de horas (previsto x realizado) lançado em "Minhas
     # atividades", filtrável por consultor e período — gerado na hora
-    # (sem persistir nada, ao contrário do Relatório Executivo (IA)), em
+    # (sem persistir nada), em
     # PDF ou planilha Excel. Ver app/relatorio_atividades.py.
     def _validar_periodo_relatorio_atividades():
         data_ini, data_fim = request.args.get("data_ini"), request.args.get("data_fim")

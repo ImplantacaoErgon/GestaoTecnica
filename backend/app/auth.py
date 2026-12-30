@@ -49,12 +49,12 @@ USUARIO_CADASTRO_CAMPOS_OBRIGATORIOS = [
 # e-mail (login) ou senha passa pelas rotas dedicadas, nunca por aqui.
 USUARIO_EDIT_FIELDS = [
     "nome", "telefone", "empresa", "cargo",
-    "recebe_relatorio_executivo", "recebe_notificacao_whatsapp", "ativo",
+    "recebe_notificacao_whatsapp", "ativo",
 ]
 # Colunas seguras para devolver ao front — nunca inclui senha_hash.
 USUARIO_COLUNAS_PUBLICAS = (
     "id, email, nome, telefone, empresa, cargo, "
-    "recebe_relatorio_executivo, recebe_notificacao_whatsapp, ativo, "
+    "recebe_notificacao_whatsapp, ativo, "
     "criado_em, ultimo_login_em"
 )
 
@@ -132,10 +132,9 @@ def registrar_usuario(data):
     senha_hash = hash_senha(senha)
     sql = (
         "INSERT INTO usuarios (email, nome, telefone, empresa, cargo, senha_hash, "
-        "recebe_relatorio_executivo, recebe_notificacao_whatsapp) VALUES ("
+        "recebe_notificacao_whatsapp) VALUES ("
         f"{db.q(email)}, {db.q(data['nome'].strip())}, {db.q(data['telefone'].strip())}, "
         f"{db.q(data['empresa'].strip())}, {db.q(data['cargo'].strip())}, {db.q(senha_hash)}, "
-        f"{db.q(bool(data.get('recebe_relatorio_executivo')))}, "
         f"{db.q(bool(data.get('recebe_notificacao_whatsapp')))}) "
         f"RETURNING {USUARIO_COLUNAS_PUBLICAS}"
     )

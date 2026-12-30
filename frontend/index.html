@@ -858,16 +858,6 @@
   .confirm-actions{display:flex;gap:10px;justify-content:center;}
   .muted{color:var(--text-faint);font-size:12px;}
 
-  .spinner{width:34px;height:34px;border-radius:50%;border:3px solid var(--border);border-top-color:var(--accent);margin:0 auto;animation:spin .8s linear infinite;}
-  @keyframes spin{to{transform:rotate(360deg);}}
-  .markdown-render{font-size:13.5px;line-height:1.65;}
-  .markdown-render h2{font-size:15px;margin:18px 0 8px;color:var(--accent-strong);}
-  .markdown-render h2:first-child{margin-top:0;}
-  .markdown-render p{margin:0 0 10px;}
-  .markdown-render ul{margin:0 0 12px;padding-left:20px;}
-  .markdown-render li{margin-bottom:4px;}
-  #overlay-relatorio-executivo .modal-body{max-height:65vh;}
-
   /* Configurações > Documentação (Documento Executivo / Documento Técnico) */
   .doc-card{display:flex;align-items:center;gap:14px;padding:16px 18px;border:1px solid var(--border);
     border-radius:12px;background:var(--surface);margin-bottom:12px;cursor:pointer;transition:border-color .15s;}
@@ -940,10 +930,6 @@
       <div class="field full"><label>Cargo *</label><input id="cad-cargo" type="text"></div>
       <div class="field full"><label>Senha *</label><input id="cad-senha" type="password" autocomplete="new-password"></div>
       <div class="field full"><label>Confirmar senha *</label><input id="cad-senha-confirma" type="password" autocomplete="new-password"></div>
-      <div class="field full" style="display:flex;align-items:center;gap:8px;">
-        <input type="checkbox" id="cad-recebe-relatorio" style="width:auto;" checked>
-        <label for="cad-recebe-relatorio" style="margin:0;text-transform:none;font-weight:400;font-size:12.5px;">Quero receber os Relatórios Executivos gerados no Dashboard</label>
-      </div>
       <div class="field full" style="display:flex;align-items:center;gap:8px;">
         <input type="checkbox" id="cad-recebe-whatsapp" style="width:auto;" checked>
         <label for="cad-recebe-whatsapp" style="margin:0;text-transform:none;font-weight:400;font-size:12.5px;">Quero receber notificações por WhatsApp neste telefone</label>
@@ -1044,14 +1030,13 @@
       <span class="muted" id="dash-refresh-status"></span>
       <div style="margin-left:auto;display:flex;gap:10px;flex-wrap:wrap;">
         <button class="btn secondary" id="btn-relatorio-atividades" title="Relatório de horas apontadas em 'Minhas atividades', filtrável por recurso e período, em PDF ou planilha">🕒 Relatório de Horas dos Recursos</button>
-        <button class="btn" id="btn-relatorio-executivo" title="Gera um diagnóstico do projeto usando IA a partir dos dados atuais do cronograma">🧠 Gerar Relatório Executivo (IA)</button>
       </div>
     </div>
     <div class="kpis" id="dash-kpis"></div>
     <div class="card card--zona-azul" id="dash-master-card">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
         <h3>★ Atividades master — previsão de conclusão</h3>
-        <span class="muted" style="font-size:11.5px;" title="&quot;Fim previsto (plano)&quot; é a data do cronograma (nunca muda sozinha). &quot;Fim projetado (andamento)&quot; reprojeta a partir do que já aconteceu de verdade — conclusões, % executado, bloqueios, propagando atraso pelas dependências — e pode ficar bem diferente da primeira quando o projeto está atrasado. Mesmo cálculo usado no Relatório Executivo (IA), sem custo de IA.">ⓘ como funciona</span>
+        <span class="muted" style="font-size:11.5px;" title="&quot;Fim previsto (plano)&quot; é a data do cronograma (nunca muda sozinha). &quot;Fim projetado (andamento)&quot; reprojeta a partir do que já aconteceu de verdade — conclusões, % executado, bloqueios, propagando atraso pelas dependências — e pode ficar bem diferente da primeira quando o projeto está atrasado.">ⓘ como funciona</span>
       </div>
       <div class="muted" id="dash-master-vazio" style="margin-top:6px;">Nenhuma atividade marcada como ★ atividade master ainda. Marque uma atividade como master no Cronograma (aba de edição da atividade) para acompanhar aqui a previsão de conclusão.</div>
       <div class="table-wrap" id="dash-master-tabela-wrap" hidden style="margin-top:6px;"><table>
@@ -1176,7 +1161,6 @@
         <span class="muted" id="vex-atualizado-em" style="font-size:11.5px;"></span>
         <button class="btn secondary" id="btn-refresh-vex">↻ Atualizar</button>
         <button class="btn secondary" id="btn-dashboard-pdf-vex" title="Gera um PDF com o retrato atual de todos os quadros desta tela — sem IA, só os números do sistema">📄 Exportar PDF do Dashboard</button>
-        <button class="btn" id="btn-relatorio-executivo-vex" title="Gera um diagnóstico do projeto usando IA a partir dos dados atuais do cronograma">🧠 Gerar Relatório Executivo (IA)</button>
       </div>
     </div>
 
@@ -2390,8 +2374,8 @@
         <div class="field"><label>% concluído</label><input id="at-percentual" type="number" min="0" max="100"></div>
         <div class="field full" style="display:flex;align-items:center;gap:8px;">
           <input type="checkbox" id="at-master" style="width:auto;">
-          <label for="at-master" style="margin:0;" title="Entregável mestre do projeto (ex: Folha definitiva) — usado pelo Caminho Crítico (um caminho por Master) e pelo Relatório Executivo (IA) do Dashboard para calcular previsão de conclusão.">
-            ★ Atividade master (entregável mestre do projeto — usada na previsão do Relatório Executivo)
+          <label for="at-master" style="margin:0;" title="Entregável mestre do projeto (ex: Folha definitiva) — usado pelo Caminho Crítico (um caminho por Master) e pelo Dashboard para calcular previsão de conclusão.">
+            ★ Atividade master (entregável mestre do projeto — usada na previsão de conclusão do Dashboard)
           </label>
         </div>
         <div class="field full" style="display:flex;align-items:center;gap:8px;">
@@ -2411,7 +2395,7 @@
         <div class="field"><label>Fim real</label><input id="at-dtfim-real" type="date"></div>
         <div class="field full" style="display:flex;align-items:center;gap:8px;">
           <input type="checkbox" id="at-data-fixada" style="width:auto;">
-          <label for="at-data-fixada" style="margin:0;" title="Trava Início/Fim previsto desta atividade contra recálculo automático (Replanejar e a cascata de dependências da Edição em Lote) — só dá para mudar essas datas aqui, manualmente. Se uma predecessora mudar de um jeito que exigiria mover esta data, o sistema NÃO move sozinho: mostra um alerta de anomalia no Dashboard e no Relatório Executivo.">
+          <label for="at-data-fixada" style="margin:0;" title="Trava Início/Fim previsto desta atividade contra recálculo automático (Replanejar e a cascata de dependências da Edição em Lote) — só dá para mudar essas datas aqui, manualmente. Se uma predecessora mudar de um jeito que exigiria mover esta data, o sistema NÃO move sozinho: mostra um alerta de anomalia no Dashboard.">
             📌 Fixar data de execução (Início/Fim previsto só mudam manualmente)
           </label>
         </div>
@@ -3458,51 +3442,11 @@
   </div>
 </div>
 
-<!-- ================= MODAL: RELATÓRIO EXECUTIVO (IA) ================= -->
-<div class="overlay" id="overlay-relatorio-executivo" hidden>
-  <div class="modal" style="max-width:820px;">
-    <div class="modal-head">
-      <h2>🧠 Relatório Executivo</h2>
-      <div style="display:flex;align-items:center;gap:10px;">
-        <select id="re-historico" style="max-width:260px;" title="Relatórios gerados anteriormente"></select>
-        <button class="btn ghost" id="re-close">✕</button>
-      </div>
-    </div>
-    <div class="modal-body single-col" id="re-body">
-      <div id="re-intro">
-        <p>Gera um diagnóstico do projeto usando IA (Anthropic Claude, com OpenAI como alternativa automática caso a
-        Anthropic não responda), a partir dos números atuais do cronograma: progresso por frente, atividades
-        atrasadas, bloqueios, riscos abertos e uma previsão de conclusão da(s) atividade(s) marcada(s) como
-        <strong>★ atividade master</strong> (ex: Folha definitiva).</p>
-        <p class="muted" style="margin-top:8px;">Os dados do projeto (nomes de atividades, prazos, status, nomes de
-        recursos) são enviados à API de IA configurada no backend para gerar o texto — não é dado de folha de
-        pagamento real. A geração pode levar de 15 a 40 segundos.</p>
-      </div>
-      <div id="re-loading" hidden style="text-align:center;padding:30px 0;">
-        <div class="spinner"></div>
-        <p class="muted" style="margin-top:12px;">Coletando dados do cronograma e gerando o diagnóstico…</p>
-      </div>
-      <div id="re-erro" class="muted" style="color:var(--danger);" hidden></div>
-      <div id="re-conteudo" hidden>
-        <div class="muted" id="re-meta" style="margin-bottom:10px;font-size:12px;"></div>
-        <div id="re-texto" class="markdown-render"></div>
-      </div>
-    </div>
-    <div class="modal-foot">
-      <span class="muted" id="re-master-aviso"></span>
-      <div style="display:flex;gap:8px;">
-        <button class="btn secondary" id="re-baixar-pdf" hidden>⬇ Baixar PDF</button>
-        <button class="btn" id="re-gerar">Gerar relatório</button>
-      </div>
-    </div>
-  </div>
-</div>
-
 <!-- ================= MODAL: PDF DO DASHBOARD (139ª rodada) =================
      Pedido do usuário (verbatim): "Gere um PDF da pagina de Dashboard...
      na hora de gerar o pdf pergunte quais até 5 tabelas devem ser gerados
      os gráficos no documento" — PDF determinístico (sem IA, ver
-     app/dashboard_pdf.py), diferente do Relatório Executivo (IA) acima.
+     app/dashboard_pdf.py).
      A única escolha do usuário é esta: quais tabelas de Migração de Dados
      (até 5) ganham gráfico de evolução no documento — o quadro comparativo
      de TODAS as tabelas entra sempre, goste ou não da seleção de gráfico. -->
@@ -3984,7 +3928,6 @@ async function doCadastro(){
     empresa: $("cad-empresa").value.trim(),
     cargo: $("cad-cargo").value.trim(),
     senha: $("cad-senha").value,
-    recebe_relatorio_executivo: $("cad-recebe-relatorio").checked,
     recebe_notificacao_whatsapp: $("cad-recebe-whatsapp").checked,
   };
   const faltando = ["nome","email","telefone","empresa","cargo","senha"].filter(k=>!dados[k]);
@@ -4107,7 +4050,7 @@ async function afterProjetoReady(){
   ]);
   aplicarMarcaNoTopo();
   fillStaticSelects();
-  wireNav(); wireDashboardRefresh(); wireHorasRecursoFiltro(); wireRelatorioExecutivo(); wireDashboardPdf(); wireRelatorioAtividades(); wireAtividadeModal(); wireRequisitoModal(); wireFilters(); wireGanttToolbar(); wireImportCsv(); wireImportDocumentoTr(); wireImportCronograma(); wireImportMpp(); wireExportarCronograma(); wireExportarCronogramaXml(); wireRemoverCronograma(); wireRemoverRequisitos(); wireVersoesCronograma(); wireReplanejarCronograma(); wireEdicaoLoteCronograma(); wireRenumerarCronograma();
+  wireNav(); wireDashboardRefresh(); wireHorasRecursoFiltro(); wireDashboardPdf(); wireRelatorioAtividades(); wireAtividadeModal(); wireRequisitoModal(); wireFilters(); wireGanttToolbar(); wireImportCsv(); wireImportDocumentoTr(); wireImportCronograma(); wireImportMpp(); wireExportarCronograma(); wireExportarCronogramaXml(); wireRemoverCronograma(); wireRemoverRequisitos(); wireVersoesCronograma(); wireReplanejarCronograma(); wireEdicaoLoteCronograma(); wireRenumerarCronograma();
   wireConfiguracoes(); wireParametros(); wireMinhasAtividades(); wireManuaisPane(); wireAnalisarRequisitos(); wireFaturaModal(); wireFaturaFiltros(); wireAuditoriaPane(); wireRiscoModal(); wireMarcoModal(); wirePendenciaModal(); wireItemMigracaoModal(); wireMigracaoFiltros(); wireQuadroCicloModal(); wireImportCiclosMigracao(); wireMigracaoRejeicoesPane(); wireRubricaModal(); wireRubricasFiltros(); wireRubAnaliseDatas(); wireRubAnaliseDepara(); wireRubKpisFiltro(); wireRubricasPorEmpresaFiltros(); wireImportRubricas(); wireComparacaoFolhaPane(); wireComparacaoFolhaDashboard(); wireVexFolhaComparacaoToggle(); wireVexMigracaoEvolucaoSelect();
   setupCsvTemplateLink();
   await Promise.all([loadAtividades(), loadRequisitos(), loadRiscosMarcos(), loadFaturas(), loadPendencias(), loadItensMigracao(), loadRubricas(), loadRubricasAutoUpdateStatus()]);
@@ -6958,9 +6901,8 @@ const CONFIANCA_PREVISAO_TITULO = {
   "fixada": "📌 Data de execução fixada — o Fim projetado é o próprio Fim previsto no plano, propositalmente sem recalcular a partir das predecessoras. Só muda por edição manual (desmarcando a trava ou ajustando a data).",
 };
 
-// Previsão de conclusão das atividades ★ master, calculada em Python (mesmo
-// motor determinístico usado pelo Relatório Executivo — ver
-// relatorio_executivo._projetar_datas() — mas sem chamar IA nenhuma, então
+// Previsão de conclusão das atividades ★ master, calculada em Python (ver
+// relatorio_executivo._projetar_datas(), sem chamar IA nenhuma — por isso
 // recarrega de graça toda vez que o Dashboard abre). "Fim previsto (plano)"
 // nunca muda sozinho; "Fim projetado (andamento)" reage ao que já aconteceu
 // de verdade (conclusões, % executado, bloqueios propagados pelas dependências).
@@ -11996,55 +11938,9 @@ async function confirmarEdicaoLote(){
   $("el-confirmar").disabled = false;
 }
 
-// ================= RELATÓRIO EXECUTIVO (IA) =================
-// Conversor bem pequeno, NÃO é um parser de markdown genérico — só entende o
-// subconjunto que o backend pede à IA para usar (## título, "- " listas,
-// **negrito**/*itálico*, parágrafos separados por linha em branco). Ver o
-// PROMPT_TEMPLATE em backend/app/relatorio_executivo.py.
-function markdownSimplesParaHtml(md){
-  const linhas = (md||"").replace(/\r\n/g, "\n").split("\n");
-  let html = ""; let listaAberta = false;
-  const fecharLista = () => { if(listaAberta){ html += "</ul>"; listaAberta = false; } };
-  const inline = (t) => esc(t)
-    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
-    .replace(/(?<!\*)\*([^*]+?)\*(?!\*)/g, "<em>$1</em>");
-  for(const linhaBruta of linhas){
-    const linha = linhaBruta.trim();
-    if(!linha){ fecharLista(); continue; }
-    if(linha.startsWith("## ")){ fecharLista(); html += `<h2>${inline(linha.slice(3))}</h2>`; }
-    else if(linha.startsWith("# ")){ fecharLista(); html += `<h2>${inline(linha.slice(2))}</h2>`; }
-    else if(linha.startsWith("- ") || linha.startsWith("* ")){
-      if(!listaAberta){ html += "<ul>"; listaAberta = true; }
-      html += `<li>${inline(linha.slice(2))}</li>`;
-    } else { fecharLista(); html += `<p>${inline(linha)}</p>`; }
-  }
-  fecharLista();
-  return html;
-}
-
-let reRelatorioAtual = null; // último relatório carregado/gerado (pra habilitar "Baixar PDF")
-
-function wireRelatorioExecutivo(){
-  $("btn-relatorio-executivo")?.addEventListener("click", abrirRelatorioExecutivoModal);
-  $("btn-relatorio-executivo-vex")?.addEventListener("click", abrirRelatorioExecutivoModal);
-  $("re-close").addEventListener("click", ()=>{ $("overlay-relatorio-executivo").hidden = true; });
-  $("overlay-relatorio-executivo").addEventListener("click", e=>{ if(e.target.id==="overlay-relatorio-executivo") $("overlay-relatorio-executivo").hidden = true; });
-  $("re-gerar").addEventListener("click", gerarRelatorioExecutivo);
-  $("re-baixar-pdf").addEventListener("click", ()=>{
-    if(reRelatorioAtual) window.open(`${API}/relatorios/executivo/${reRelatorioAtual.id}/pdf`, "_blank");
-  });
-  $("re-historico").addEventListener("change", async ()=>{
-    const id = $("re-historico").value;
-    if(!id) return;
-    const row = await api(`/relatorios/executivo/${id}`);
-    mostrarRelatorioExecutivo(row);
-  });
-}
-
 // ================= PDF do Dashboard (139ª rodada) =================
 // Pedido do usuário (verbatim): "na hora de gerar o pdf pergunte quais até 5
-// tabelas devem ser gerados os gráficos no documento" — diferente do
-// Relatório Executivo (IA), este PDF é gerado na hora, sem persistir nada
+// tabelas devem ser gerados os gráficos no documento" — este PDF é gerado na hora, sem persistir nada
 // (mesmo padrão de "Exportar Cronograma (Excel)" etc.: window.open baixa
 // direto) — por isso não tem histórico nem necessidade de recarregar a
 // tela depois. A única pergunta ao usuário é a seleção de tabelas de
@@ -12095,54 +11991,11 @@ function gerarDashboardPdf(){
   $("overlay-dashboard-pdf").hidden = true;
 }
 
-async function abrirRelatorioExecutivoModal(){
-  $("overlay-relatorio-executivo").hidden = false;
-  $("re-intro").hidden = false; $("re-loading").hidden = true; $("re-erro").hidden = true; $("re-conteudo").hidden = true;
-  $("re-baixar-pdf").hidden = true; $("re-gerar").textContent = "Gerar relatório"; $("re-gerar").disabled = false;
-  const semMaster = !ATIVIDADES.some(a=>a.eh_atividade_master);
-  $("re-master-aviso").textContent = semMaster ? "Nenhuma atividade marcada como ★ master ainda — a previsão de conclusão não será calculada." : "";
-  try{
-    const historico = await api(`/relatorios/executivo?projeto_id=${PROJETO.id}`);
-    $("re-historico").innerHTML = `<option value="">Relatórios anteriores…</option>` + historico.map(r=>
-      `<option value="${r.id}">${new Date(r.gerado_em).toLocaleString("pt-BR")}</option>`).join("");
-  }catch(e){ $("re-historico").innerHTML = `<option value="">Relatórios anteriores…</option>`; }
-}
-
-async function gerarRelatorioExecutivo(){
-  $("re-intro").hidden = true; $("re-conteudo").hidden = true; $("re-erro").hidden = true; $("re-loading").hidden = false;
-  $("re-gerar").disabled = true; $("re-baixar-pdf").hidden = true;
-  try{
-    const row = await api("/relatorios/executivo/gerar", {
-      method: "POST",
-      body: JSON.stringify({ projeto_id: PROJETO.id, gerado_por: "" }),
-    });
-    mostrarRelatorioExecutivo(row);
-    // Reflete o novo relatório no seletor de histórico sem precisar reabrir o modal.
-    const opt = document.createElement("option");
-    opt.value = row.id; opt.textContent = new Date(row.gerado_em).toLocaleString("pt-BR"); opt.selected = true;
-    $("re-historico").prepend(opt);
-  }catch(e){
-    $("re-loading").hidden = true;
-    $("re-erro").hidden = false;
-    $("re-erro").textContent = e.message || "Não foi possível gerar o relatório.";
-    $("re-gerar").disabled = false;
-  }
-}
-
-function mostrarRelatorioExecutivo(row){
-  reRelatorioAtual = row;
-  $("re-loading").hidden = true; $("re-erro").hidden = true; $("re-intro").hidden = true;
-  $("re-conteudo").hidden = false; $("re-baixar-pdf").hidden = false;
-  $("re-gerar").disabled = false; $("re-gerar").textContent = "Gerar novo relatório";
-  $("re-meta").textContent = `Gerado em ${new Date(row.gerado_em).toLocaleString("pt-BR")} · modelo: ${row.modelo_ia}`;
-  $("re-texto").innerHTML = markdownSimplesParaHtml(row.conteudo_md);
-}
-
 // ================= RELATÓRIO DE HORAS DOS RECURSOS (apontamento em "Minhas atividades") =================
-// Diferente do Relatório Executivo, é 100% determinístico e gerado na hora
+// É 100% determinístico e gerado na hora
 // (sem IA, sem persistir nada) — os botões só montam a URL com os filtros
 // e abrem em nova aba, deixando o navegador/backend cuidar do download
-// (mesmo padrão de "re-baixar-pdf" acima). Escopo: todos os projetos, como
+// (mesmo padrão do PDF do Dashboard, acima). Escopo: todos os projetos, como
 // "Minhas atividades" (ver docstring de backend/app/relatorio_atividades.py).
 // O filtro de recurso só lista quem tem controla_horas=true, já que só esses
 // podem registrar apontamento em "Minhas atividades" (os demais nunca teriam
@@ -12308,7 +12161,6 @@ const CONFIG_ENTIDADES = {
       {chave:"cargo", rotulo:"Cargo"},
       {chave:"empresa", rotulo:"Empresa"},
       {chave:"telefone", rotulo:"Telefone"},
-      {chave:"recebe_relatorio_executivo", rotulo:"Rel. Executivo", render:v=>pill(v?"Sim":"Não", v?"ok":"faint")},
       {chave:"recebe_notificacao_whatsapp", rotulo:"WhatsApp", render:v=>pill(v?"Sim":"Não", v?"ok":"faint")},
       {chave:"ativo", rotulo:"Status", render:v=>pill(v===false?"Inativo":"Ativo", v===false?"faint":"ok")},
     ],
@@ -12318,7 +12170,6 @@ const CONFIG_ENTIDADES = {
       {chave:"telefone", rotulo:"Telefone", tipo:"text", obrigatorio:true},
       {chave:"empresa", rotulo:"Empresa", tipo:"text", obrigatorio:true},
       {chave:"cargo", rotulo:"Cargo", tipo:"text", obrigatorio:true},
-      {chave:"recebe_relatorio_executivo", rotulo:"Recebe Relatório Executivo", tipo:"checkbox", padrao:true},
       {chave:"recebe_notificacao_whatsapp", rotulo:"Recebe notificação WhatsApp", tipo:"checkbox", padrao:true},
       {chave:"ativo", rotulo:"Ativo (acesso liberado)", tipo:"checkbox", padrao:true},
     ],
@@ -14132,7 +13983,7 @@ async function _importarComparacaoFolhaSelecionada(doc, accessToken){
 // lista (dois cartões) -> detalhe (conteúdo renderizado + "Salvar como
 // PDF", que é só window.print() com uma regra @media print isolando
 // #doc-print-area — não existe geração de PDF no backend para isto, ao
-// contrário do Relatório Executivo/Relatório de Horas dos Recursos.
+// contrário do Relatório de Horas dos Recursos.
 const DOC_ICONE = {executivo: "📊", tecnico: "🛠️"};
 const DOC_SUBTITULO = {executivo: "Visão geral de negócio", tecnico: "Banco de dados e arquitetura"};
 let DOC_LISTA_CACHE = null; // metadados (sem conteúdo) da última vez que a lista foi carregada
@@ -14175,12 +14026,8 @@ function fecharDocumentoDetalhe(){
 }
 
 // Renderizador de markdown para os documentos de Configurações > Documentação
-// — mais completo que markdownSimplesParaHtml() (usado só no texto corrido
-// do Relatório Executivo): aqui também precisa de h3, listas numeradas,
-// tabelas (sintaxe de pipe, estilo GFM) e linha horizontal, porque o
-// conteúdo é um documento de referência estruturado, não um parágrafo de
-// diagnóstico. Fica em função separada de propósito, pra não arriscar
-// mudar o comportamento já validado do Relatório Executivo.
+// — entende h2/h3, listas numeradas e com marcador, tabelas (sintaxe de
+// pipe, estilo GFM), linha horizontal, negrito/itálico e código inline.
 function docMarkdownParaHtml(md){
   const blocos = (md||"").replace(/\r\n/g, "\n").split(/\n{2,}/);
   const inline = (t) => esc(t)

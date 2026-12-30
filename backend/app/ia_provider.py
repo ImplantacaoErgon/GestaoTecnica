@@ -1,6 +1,6 @@
 """
-Camada única de chamada à IA (texto livre) — compartilhada por
-app/relatorio_executivo.py e app/requisitos_ia.py (105ª/106ª rodada).
+Camada única de chamada à IA (texto livre) — usada por
+app/requisitos_ia.py, "Perguntar à IA" (105ª/106ª rodada).
 
 Pedido do usuário (verbatim, depois de ver o recurso ficar indisponível
 duas vezes por falta de crédito na conta da Anthropic — 99ª/100ª rodada):
@@ -23,8 +23,7 @@ Como funciona:
     o erro final menciona as duas tentativas.
 
 Qual modelo respondeu de fato fica registrado no mesmo campo que já
-existia antes (`modelo_ia`, em requisitos_ia_perguntas e
-relatorios_executivos) — um nome de modelo da OpenAI nesse campo já deixa
+existia antes (`modelo_ia`, em requisitos_ia_perguntas) — um nome de modelo da OpenAI nesse campo já deixa
 claro pro consultor, na própria tela, que a resposta veio do fallback,
 sem precisar de coluna nova nem mudança de schema.
 
@@ -50,7 +49,7 @@ ANTHROPIC_MODEL = os.environ.get("ANTHROPIC_MODEL", "claude-sonnet-4-5-20250929"
 OPENAI_MODEL = os.environ.get("OPENAI_MODEL")
 
 # Preços por milhão de tokens (USD) — só para ESTIMATIVA de custo na tela
-# "Perguntar à IA" (relatorio_executivo.py não mostra custo). Tabela da
+# "Perguntar à IA". Tabela da
 # Anthropic consultada em platform.claude.com/docs/en/about-claude/pricing
 # em 30/09/2026. A tabela da OpenAI foi deixada vazia de propósito (ver
 # _PRECO_PADRAO abaixo) — o preço por modelo da OpenAI muda com frequência e
@@ -168,7 +167,7 @@ def chamar_ia(prompt, max_tokens=2000):
     """Retorna (texto, tokens_entrada, tokens_saida, modelo_usado, truncado).
     `truncado` é True se a resposta foi cortada por bater no teto de
     max_tokens (stop_reason/finish_reason de limite) — quem chamar decide
-    se quer avisar sobre isso (ver relatorio_executivo.py). Tenta a
+    se quer avisar sobre isso. Tenta a
     Anthropic primeiro (se configurada); cai para a OpenAI (se configurada)
     em qualquer falha da Anthropic. Levanta IAProviderError com uma
     mensagem explicando o que falhou (e o que fazer) se nenhuma das duas
