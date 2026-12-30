@@ -130,22 +130,39 @@ def grafico_curva_s(quinzenas, planejado, realizado, hoje_quinzena, hoje_data=No
                 zorder=6, bbox=dict(facecolor="white", edgecolor="none", pad=1.5))
 
     ax.plot(x, planejado, color=_COR_TEXT_FAINT, linewidth=2, zorder=3, solid_capstyle="round")
-    ax.plot(x, realizado, color=_COR_SERIES_2, linewidth=2.5, zorder=4, solid_capstyle="round")
+    # O Realizado para em "hoje", igual à tela: não existe execução no futuro.
+    # hoje_idx < 0 = o eixo inteiro está no futuro, nada a desenhar ainda.
+    tem_real = hoje_idx >= 0
+    if tem_real:
+        ax.plot(x[:hoje_idx + 1], realizado[:hoje_idx + 1], color=_COR_SERIES_2, linewidth=2.5, zorder=4,
+                solid_capstyle="round")
+        ax.scatter([hoje_idx], [realizado[hoje_idx]], color=_COR_SERIES_2, s=26, zorder=5,
+                   edgecolor="white", linewidth=1.2)
     ax.scatter([n - 1], [planejado[-1]], color=_COR_TEXT_FAINT, s=26, zorder=5, edgecolor="white", linewidth=1.2)
-    ax.scatter([n - 1], [realizado[-1]], color=_COR_SERIES_2, s=26, zorder=5, edgecolor="white", linewidth=1.2)
 
-    y_plan, y_real = planejado[-1], realizado[-1]
-    if abs(y_plan - y_real) < 6:
-        meio = (y_plan + y_real) / 2
-        y_plan, y_real = (meio + 3, meio - 3) if planejado[-1] >= realizado[-1] else (meio - 3, meio + 3)
+    y_plan = planejado[-1]
+    y_real = realizado[hoje_idx] if tem_real else None
+    x_real, ha_real = n - 1.15, "right"
+    if hoje_idx == n - 1:
+        if abs(y_plan - y_real) < 6:
+            meio = (y_plan + y_real) / 2
+            y_plan, y_real = (meio + 3, meio - 3) if planejado[-1] >= realizado[-1] else (meio - 3, meio + 3)
+    elif tem_real:
+        # Rótulo no lado livre da linha cinza: abaixo/direita quando atrasado ou
+        # em dia, acima/esquerda quando adiantado (igual à tela).
+        if realizado[hoje_idx] > planejado[hoje_idx]:
+            x_real, y_real = hoje_idx - 0.25, y_real + 7
+        else:
+            x_real, y_real, ha_real = hoje_idx + 0.25, max(y_real - 7, 3), "left"
     # bbox branco + zorder acima da linha: sem isso, quando o trecho final da série
     # é "chato" (sem variação até o fim), a própria linha passa por cima do rótulo
     # e cria um efeito de "texto riscado" (visto na revisão da 140ª rodada).
     _rotulo_bbox = dict(facecolor="white", edgecolor="none", pad=1.5)
     ax.text(n - 1.15, y_plan, f"{planejado[-1]}%", ha="right", va="center", fontsize=8, fontweight="bold",
             color=_COR_TEXT_MUTED, zorder=6, bbox=_rotulo_bbox)
-    ax.text(n - 1.15, y_real, f"{realizado[-1]}%", ha="right", va="center", fontsize=8, fontweight="bold",
-            color=_COR_SERIES_2, zorder=6, bbox=_rotulo_bbox)
+    if tem_real:
+        ax.text(x_real, y_real, f"{realizado[hoje_idx]}%", ha=ha_real, va="center", fontsize=8, fontweight="bold",
+                color=_COR_SERIES_2, zorder=6, bbox=_rotulo_bbox)
 
     # Eixo em 2 níveis, igual à tela: dia de corte da quinzena e, embaixo, o mês
     # centralizado. Em planos muito longos o dia some e os meses são pulados.
