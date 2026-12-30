@@ -14,7 +14,6 @@ import re
 from collections import defaultdict
 
 from . import db, migracao_depara as dp
-from .folha_fichas_rejeicoes import norm_matricula
 
 F2 = "fase2_depara"
 F3 = "fase3_carga_final"
@@ -46,6 +45,12 @@ class AnaliseError(Exception):
 
 
 # ------------------------------------------------------------------ seleção do item / ciclo
+
+def norm_matricula(m):
+    """'07 0001172980' -> '070001172980' (as planilhas trazem a matrícula com ou sem espaço)."""
+    s = re.sub(r"[^0-9A-Za-z]", "", (m or "")[:13]).upper()
+    return s or None
+
 
 def itens_com_rejeicoes(projeto_id):
     """Itens de migração que têm alguma carga de rejeições, com os ciclos disponíveis."""
