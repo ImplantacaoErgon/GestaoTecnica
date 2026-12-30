@@ -9,22 +9,19 @@ número e % por situação e as 10 rubricas com mais divergências."
 
 PDF determinístico (SEM IA) da Visão Executiva — a tela que o front-end
 chama de "Dashboard" (nav "📊 Dashboard" -> view "dashboard" -> renderiza
-renderVisaoExecutiva(), ver frontend/index.html). Diferente do Relatório
-Executivo (IA — app/relatorio_executivo.py + app/relatorio_pdf.py), que
-manda esses mesmos números pra um modelo de IA escrever um texto corrido em
-volta deles, este módulo NUNCA chama IA: os quadros saem direto dos números,
-igual à própria tela.
+renderVisaoExecutiva(), ver frontend/index.html). Este
+módulo NUNCA chama IA: os quadros saem direto dos números, igual à própria
+tela.
 
 Reaproveita o máximo possível do que já existe, de propósito (nada de
 duplicar cálculo):
 - relatorio_executivo.coletar_dados_projeto() já calcula quase tudo que a
   Visão Executiva mostra (kpis, atrasadas, resumo por frente, marcos,
   riscos, atividades master com previsão, anomalias de data fixada,
-  migração de dados, folha de pagamento) — é a MESMA função usada pelo
-  Relatório Executivo (IA) e por vários cards do Dashboard
+  migração de dados, folha de pagamento) — é a MESMA função usada
+  por vários cards do Dashboard
   (/relatorios/atividades-master, /relatorios/anomalias-data-fixada etc.).
-  Este módulo só acrescenta o que faltava pra cobrir os quadros que o
-  Relatório Executivo (IA) não cobre: % esperado (hero), Financeiro,
+  Este módulo só acrescenta o que faltava pra cobrir os demais quadros: % esperado (hero), Financeiro,
   Pendências, Requisitos do TR e o novo ranking de rubricas com mais
   divergências.
 - app/relatorio_pdf.py já tem os helpers de ReportLab (_estilos,
@@ -163,8 +160,7 @@ def _fmt_data_br(d):
 
 
 def _fmt_evolucao(evolucao_percentual, evolucao_observacao):
-    """Mesmo formato já usado no PROMPT_TEMPLATE do Relatório Executivo (IA)
-    — "+12,3%"/"-8,5%" (_tabela_flowable/_celula_tabela de relatorio_pdf.py
+    """Formato "+12,3%"/"-8,5%" (_tabela_flowable/_celula_tabela de relatorio_pdf.py
     reconhece esse padrão e pinta de verde/vermelho automaticamente) — ou o
     texto de "evolucao_observacao" quando não há o que comparar."""
     if evolucao_percentual is not None:

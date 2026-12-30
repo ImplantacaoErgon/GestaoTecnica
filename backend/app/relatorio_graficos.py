@@ -1,19 +1,14 @@
 """
 138ª rodada — pedido do usuário (verbatim): "o relatório gerencial contempla
 as últimas novidades que incluímos no projeto, como a comparação da folha?
-Gráficos das migrações (...) e Gráficos da Folha" — resposta era NÃO: o
-Relatório Executivo (IA) nunca teve nenhuma capacidade de desenhar gráfico
-(relatorio_pdf.py só sabe título/parágrafo/lista/tabela via ReportLab) e a
-seção de Folha de Pagamento ficou travada num placeholder de "ainda sem
-dados" escrito antes de existirem a Comparação Folha × Ergon e o funil de
-Rubricas.
+Gráficos das migrações (...) e Gráficos da Folha" — hoje
+usado pelo PDF do Dashboard.
 
-Este módulo gera, em Python puro e determinístico (a IA nunca vê nem produz
-estes gráficos — só o texto ao redor deles), as mesmas visualizações que já
+Este módulo gera, em Python puro e determinístico, as mesmas visualizações que já
 existem na Visão Executiva (ver frontend/index.html:
 _vexDesenharEvolucaoMigracao, _vexGraficoConvergencia, _vexGraficoTipoRubrica),
-como imagens PNG prontas para embutir no PDF do Relatório Executivo
-(app/relatorio_pdf.py). Usa matplotlib com backend "Agg" (sem display, só
+como imagens PNG prontas para embutir no PDF do Dashboard
+(app/dashboard_pdf.py). Usa matplotlib com backend "Agg" (sem display, só
 para renderizar em memória — nenhuma dependência de sistema extra além do
 próprio pacote Python).
 

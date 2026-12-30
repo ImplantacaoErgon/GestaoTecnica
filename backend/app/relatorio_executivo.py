@@ -1,51 +1,35 @@
 """
-Relatório Executivo (IA) — gerado a partir do Dashboard.
+Dados consolidados do projeto — a parte numérica/determinística que alimenta
+os cards do Dashboard (previsão das atividades ★ master) e o PDF do Dashboard
+(app/dashboard_pdf.py). NÃO chama IA nenhuma.
 
-Idéia: em vez de pedir para a IA "olhar a planilha toda e adivinhar o que
-está acontecendo" (o que a deixaria livre para inventar datas, porcentagens
-ou prazos que não existem — péssimo numa entrega para um órgão público),
-este módulo faz o trabalho numérico em Python — determinístico, testável,
-sempre o mesmo resultado para os mesmos dados — e manda pronto para a IA só
-o texto: o diagnóstico, a priorização do que destacar e a redação em
-linguagem de gestão. A IA escreve o relatório; ela não calcula nada.
+O nome do módulo é histórico: ele nasceu como base do "Relatório Executivo
+(IA)", removido em 30/12/2026 a pedido do usuário por consumir muitos tokens.
+O cálculo ficou porque é compartilhado com o Dashboard, o Caminho Crítico e a
+Rota da Atividade Master.
 
-Duas partes:
+`_projetar_datas()` reprojeta a data de término de cada atividade a partir do
+que REALMENTE aconteceu até hoje (conclusões, % executado, bloqueios),
+propagando atraso pelas dependências — bem diferente do caminho crítico "de
+plano" (app/cpm.py), que é calculado só a partir da duração planejada. É essa
+reprojeção que sustenta a previsão da(s) atividade(s) "master" (ver
+atividades.eh_atividade_master).
 
-1. `_projetar_datas()` — reprojeta a data de término de cada atividade a
-   partir do que REALMENTE aconteceu até hoje (conclusões, % executado,
-   bloqueios), propagando atraso pelas dependências — bem diferente do
-   caminho crítico "de plano" da tela Caminho Crítico (app/cpm.py), que é
-   calculado só a partir da duração planejada e nunca reage a atrasos já
-   ocorridos. É essa reprojeção que sustenta a previsão da(s) atividade(s)
-   "master" (ver atividades.eh_atividade_master).
-
-   O método é uma extrapolação linear simples (ritmo observado até agora =
-   % concluído dividido pelos dias úteis decorridos desde o início real,
-   projetado até 100%) — é uma aproximação de gestão de projetos conhecida
-   (na família de "earned schedule"), não uma ciência exata. Está descrita
-   em detalhe no README, seção "Relatório Executivo (IA)", porque quem lê
-   o relatório precisa saber que é uma estimativa, não um fato.
-
-2. `gerar_relatorio()` — monta o prompt com os números já calculados,
-   chama a API da Anthropic e grava o resultado (texto + retrato dos dados
-   enviados, para auditoria) em `relatorios_executivos`.
-
-Nenhum dado de folha de pagamento real (dados de servidores do órgão
-público) passa por aqui — só metadados do PROJETO DE IMPLANTAÇÃO (nomes de
-atividades, prazos, status, nomes de recursos da consultoria/cliente). Ainda
-assim, isso sai do ambiente do cliente rumo à API da Anthropic — só chame
-isso se o cliente já autorizou (ver README).
+O método é uma extrapolação linear simples (ritmo observado até agora = %
+concluído dividido pelos dias úteis decorridos desde o início real, projetado
+até 100%) — uma aproximação de gestão de projetos (na família de "earned
+schedule"), não uma ciência exata. Descrita no README, seção "Previsão das
+atividades master".
 """
-import json
 import math
 from datetime import date, timedelta
 
 import networkx as nx
 
-from . import comparacao_folha, cronograma_anomalias, db, ia_provider
+from . import comparacao_folha, cronograma_anomalias, db
 from .cpm import _dur_dias, _business_day_offset, dias_uteis_entre
 
-LIMITE_ATRASADAS_NO_PROMPT = 40  # não manda a lista inteira se o projeto tiver centenas — manda uma amostra + o total
+LIMITE_ATRASADAS_AMOSTRA = 40  # não devolve a lista inteira se o projeto tiver centenas — uma amostra + o total
 
 # Mesma família de status "concluído" de backend/app/main.py (duplicada aqui de propósito
 # — importar de main.py criaria import circular, já que main.py importa este módulo).
@@ -98,7 +82,7 @@ def _projetar_datas(projeto_id, horas_dia_util, non_working):
         ordem = list(nx.topological_sort(g))
     except nx.NetworkXUnfeasible:
         # ciclo de dependências — não deveria acontecer (a tela de Caminho Crítico já
-        # bloquearia isso ao recalcular), mas o relatório não pode travar por causa disso
+        # bloquearia isso ao recalcular), mas o Dashboard não pode travar por causa disso
         ordem = list(by_id.keys())
 
     hoje = date.today()
@@ -224,8 +208,7 @@ def _migracao_de_dados(projeto_id):
     legado), compara o ÚLTIMO ciclo de execução registrado com o
     imediatamente anterior, e calcula o % de evolução (positivo) ou
     involução (negativo) — tudo em Python, determinístico, igual ao resto
-    deste módulo (a IA só formata a tabela, não recalcula nada — ver
-    instrução no PROMPT_TEMPLATE). Um item com um único ciclo (ainda comum
+    deste módulo. Um item com um único ciclo (ainda comum
     nesta fase do projeto) aparece com "ciclo_anterior": None e
     "evolucao_percentual": None — não dá pra comparar o que não existe. Cada
     ciclo (em "ultimo_ciclo"/"ciclo_anterior") também carrega "rejeitado" e
@@ -246,7 +229,7 @@ def _migracao_de_dados(projeto_id):
     # primeiros continuam alimentando "ultimo_ciclo"/"ciclo_anterior" (tabela
     # comparativa, sem mudança), e a lista completa (até 5) alimenta o gráfico
     # de evolução por item embutido no PDF (ver app/relatorio_graficos.py e
-    # app/relatorio_pdf.py) — mesmos "últimos 5 ciclos" que a Visão Executiva
+    # app/dashboard_pdf.py) — mesmos "últimos 5 ciclos" que a Visão Executiva
     # já mostra (131ª/136ª rodadas).
     CICLOS_PARA_GRAFICO = 5
     por_item = {}
@@ -303,14 +286,13 @@ def _migracao_de_dados(projeto_id):
             # 139ª rodada — "_item_id": usado só pelo PDF do Dashboard (app/dashboard_pdf.py)
             # pra filtrar quais itens o usuário escolheu ter gráfico no documento (modal "até
             # 5 tabelas"); nome com "_" na frente de propósito (mesmo padrão já usado em
-            # "_por_tiporubr_grafico" na Folha de Pagamento, abaixo) — a IA deve ignorá-lo.
+            # "_por_tiporubr_grafico" na Folha de Pagamento, abaixo).
             "_item_id": item_id,
             "tabela_legado": it["tabela_legado"], "tabela_destino": it["tabela_destino"],
             "meta": it["meta"], "status": it["status"],
             "ultimo_ciclo": ultimo, "ciclo_anterior": anterior,
             # 138ª rodada — ordem cronológica (mais antigo -> mais recente), só para o
-            # gráfico embutido no PDF; não vai para o prompt da IA (ela só usa
-            # ultimo_ciclo/ciclo_anterior, como já era).
+            # gráfico embutido no PDF.
             "ciclos_recentes": list(reversed(ciclos)),
             "evolucao_percentual": evolucao_percentual, "evolucao_observacao": evolucao_observacao,
         })
@@ -339,12 +321,11 @@ def _migracao_de_dados(projeto_id):
 # "ainda sem dados estruturados" escrito antes de existirem o funil de
 # Rubricas e a Comparação Folha × Ergon (118ª rodada em diante). Substitui
 # por dados reais, no mesmo espírito do resto do módulo (tudo pré-calculado
-# em Python — a IA só formata/escreve em torno dos números prontos).
+# em Python).
 #
 # Só contagens agregadas de LINHAS COMPARADAS (quantas rubricas bateram/não
 # bateram entre o legado e o Ergon, por status/situação/tipo) saem daqui —
-# nenhum dado de servidor/folha real do órgão (ver aviso no topo deste
-# módulo) — mesma categoria de dado "de processo de implantação" que
+# nenhum dado de servidor/folha real do órgão — mesma categoria de dado "de processo de implantação" que
 # migração de dados já manda (contagens de registros migrados, não os
 # registros em si).
 def _comparacao_folha(projeto_id):
@@ -434,19 +415,15 @@ def _comparacao_folha(projeto_id):
         "competencias": competencias,
         "comparacao_por_situacao": tabela_por_situacao,
         "comparacao_por_tipo_rubrica": tabela_por_tipo,
-        # Campos com "_" na frente: só para os GRÁFICOS deste relatório (ver
-        # app/relatorio_pdf.py/app/relatorio_graficos.py) — a IA deve ignorá-los
-        # ao escrever o texto (ver instrução no PROMPT_TEMPLATE), já estão
-        # cobertos pelas tabelas pivotadas acima.
+        # Campos com "_" na frente: só para os GRÁFICOS do PDF do Dashboard
+        # (ver app/dashboard_pdf.py/app/relatorio_graficos.py).
         "_por_tiporubr_grafico": comp["por_tiporubr"],
     }
 
 
 def coletar_dados_projeto(projeto_id):
-    """Monta o retrato completo de dados que embasa o relatório — tudo calculado em
-    Python a partir do banco, nada inventado. É esse dicionário (serializado como
-    JSON) que vai tanto no prompt da IA quanto gravado em relatorios_executivos.dados_enviados
-    para auditoria."""
+    """Monta o retrato completo de dados que embasa os cards e o PDF do
+    Dashboard — tudo calculado em Python a partir do banco."""
     projeto = db.fetch_one(f"SELECT * FROM projetos WHERE id = {db.q(projeto_id)}")
     if not projeto:
         raise RelatorioExecutivoError("Projeto não encontrado.")
@@ -508,7 +485,7 @@ def coletar_dados_projeto(projeto_id):
             "status": a["status"], "fim_previsto": a.get("dtfim_prev"), "dias_atraso": a["dias_atraso"],
             "responsaveis": a.get("responsaveis_nomes"),
         }
-        for a in atrasadas_todas[:LIMITE_ATRASADAS_NO_PROMPT]
+        for a in atrasadas_todas[:LIMITE_ATRASADAS_AMOSTRA]
     ]
 
     # ---------------- resumo por frente ----------------
@@ -617,189 +594,9 @@ def coletar_dados_projeto(projeto_id):
         # Dashboard, por isso passa a própria STATUS_FAMILIA_CONCLUIDA deste módulo
         # (duplicada de main.py de propósito — ver comentário no topo do arquivo).
         "anomalias_data_fixada": cronograma_anomalias.detectar(projeto_id, STATUS_FAMILIA_CONCLUIDA),
-        # 50ª rodada — dois temas novos, sempre ao final do relatório (ver PROMPT_TEMPLATE):
+        # 50ª rodada — dois temas novos:
         "migracao_de_dados": _migracao_de_dados(projeto_id),
         # 138ª rodada — antes era um placeholder fixo de "ainda sem dados"; agora reflete
         # o funil de Rubricas + a Comparação Folha × Ergon reais (ver _comparacao_folha()).
         "folha_de_pagamento": _comparacao_folha(projeto_id),
     }
-
-
-PROMPT_TEMPLATE = """\
-Você é um consultor sênior de PMO (gestão de projetos) escrevendo um relatório executivo
-para a diretoria de um órgão público e para a diretoria da empresa de consultoria, sobre um
-projeto de implantação de sistema de Gestão de Pessoas e Folha de Pagamento. O público-alvo
-NÃO é técnico em cronograma — é gestor público e gestor de
-projeto. Escreva em português do Brasil, tom profissional e direto, sem jargão técnico
-desnecessário.
-
-REGRA MAIS IMPORTANTE: use SOMENTE os números e fatos do JSON abaixo. Não invente datas,
-percentuais, nomes ou prazos que não estejam explicitamente nos dados. Se um dado não
-existir (ex: nenhuma atividade master marcada), diga isso explicitamente em vez de
-adivinhar. Os campos "fim_projetado" e "atraso_projetado_dias_uteis" já vêm calculados
-por um algoritmo determinístico (extrapolação do ritmo de execução observado,
-propagando atrasos pela cadeia de dependências) — não recalcule, apenas interprete e
-explique o que esses números significam na prática. O campo "confianca_da_previsao"
-indica quão confiável é essa previsão ("alta" = já concluída/fato consumado; "média" =
-extrapolação de ritmo; "baixa" = atividade bloqueada, data é um piso mínimo, não uma
-previsão real; "fixada" = atividade com a data de execução travada manualmente — o fim
-projetado é o próprio fim previsto no plano, propositalmente sem levar em conta o que
-aconteceu com as predecessoras, porque essa trava só é removida por decisão humana).
-
-DADOS DO PROJETO (JSON):
-{dados_json}
-
-Estruture o relatório em markdown com exatamente estas seções, usando "##" para os
-títulos:
-
-## Resumo executivo
-3 a 5 frases: situação geral do projeto, se está no prazo ou não, e qual é a
-preocupação principal (se houver).
-
-## Diagnóstico geral
-Progresso por frente de trabalho, comparando ritmo entre frentes. Aponte quais frentes
-estão puxando o atraso, se houver diferença relevante entre elas.
-
-## Atrasos e bloqueios críticos
-Liste as atividades atrasadas mais relevantes (não precisa listar todas se houver
-muitas — priorize as de maior atraso e as citadas em "atividades_master" ou seus
-bloqueios) e destaque qualquer atividade BLOQUEADA — bloqueio é o tipo de risco mais
-urgente porque só se resolve com ação humana, não com mais tempo.
-
-## Previsão da(s) atividade(s) master
-Se "atividades_master" estiver vazio, diga claramente que nenhuma atividade foi marcada
-como entregável mestre do projeto e recomende marcar pelo menos uma (ex: a atividade da
-Folha Definitiva) para que este relatório possa estimar uma data de conclusão do
-projeto. Se houver itens, para cada um: status atual, data prevista original x data
-projetada, o tamanho do desvio em dias úteis, o nível de confiança dessa previsão, e se
-depende de alguma atividade bloqueada.
-
-## Anomalias de Data Fixada
-Se "anomalias_data_fixada" estiver vazio, escreva 1 frase confirmando que nenhuma
-atividade com data de execução fixada está em conflito com suas predecessoras no momento
-— não precisa de mais nada nesta seção. Se houver itens, para cada um explique: qual
-atividade está com a data fixada, qual predecessora dela mudou/está causando o conflito,
-o tipo de dependência (FS/SS/FF/SF) envolvido, e a diferença em dias úteis entre a data
-fixada e a data que a dependência exigiria — deixe claro que o sistema NÃO altera essa
-data sozinho (é fixada, só edição manual muda) e que por isso precisa de uma decisão
-humana: manter a data mesmo assim, ou desmarcar a trava e deixar recalcular.
-
-## Riscos abertos
-Resuma os riscos abertos, priorizando por probabilidade/impacto.
-
-## Recomendações
-3 a 5 recomendações objetivas e acionáveis para as próximas 1-2 semanas, priorizadas
-pelo que mais reduz o risco ao prazo da(s) atividade(s) master.
-
-## Migração de Dados
-Apresente um quadro comparativo, tabela a tabela, com todos os itens de
-"migracao_de_dados.itens": uma linha por item, comparando o carregado no ciclo anterior
-com o carregado no último ciclo e o % de evolução (ou involução, se negativo). Monte essa
-tabela em sintaxe de tabela markdown (GFM: uma linha de cabeçalho, uma linha separadora
-"---" logo abaixo, células separadas por "|") com as colunas, nesta ordem: Tabela do
-legado | Destino | Carregado (ciclo anterior) | Carregado (último ciclo) | Evolução | %
-Rejeições (último ciclo). Use EXATAMENTE os valores já calculados em "ultimo_ciclo.carregado",
-"ciclo_anterior.carregado", "evolucao_percentual" e "ultimo_ciclo.percentual_rejeicao" — não
-recalcule nada. Quando "ciclo_anterior" for null, escreva "—" nas colunas de carregado do
-ciclo anterior/evolução e, na coluna Evolução, o texto de "evolucao_observacao" (ex: "sem
-ciclo anterior para comparação"). Na coluna Evolução, quando houver percentual, escreva no
-formato "+12,3%" (evolução) ou "-8,5%" (involução) — troque o ponto decimal do JSON por
-vírgula, e sempre com o sinal. Na coluna % Rejeições (último ciclo), escreva no formato
-"X,XX%" (troque o ponto decimal do JSON por vírgula, SEM sinal — é uma taxa, não uma
-evolução); quando não houver "ultimo_ciclo" ou "percentual_rejeicao" for null, escreva "—".
-Depois da tabela, escreva um parágrafo curto com o total geral
-(resumo.total_carregado_ultimo_ciclo, resumo.evolucao_percentual_global) e destacando por
-nome qualquer tabela com involução (percentual negativo) ou com taxa de rejeição alta, se
-houver — involução merece atenção da diretoria porque normalmente indica retrabalho ou erro
-de carga que precisou ser desfeito. Ignore o campo "_item_id" de cada item (começa com "_") —
-é só um identificador interno, nunca usado no texto.
-
-## Folha de Pagamento
-Se "folha_de_pagamento.detalhamento_disponivel" for false, escreva 1-2 frases registrando
-que o tema ainda está em levantamento/parametrização (sem Rubricas levantadas ainda) — sem
-inventar nenhum número, status ou prazo. Caso contrário, estruture assim:
-
-1. Um parágrafo curto com o funil de Rubricas: total levantado
-("folha_de_pagamento.rubricas_funil.total_levantadas") e a distribuição por status
-("rubricas_funil.por_status" — já vem na ordem do fluxo: Em levantamento → Enviada à
-Techne → Liberada para testes → Em homologação → Homologada). Destaque o % já homologado
-sobre o total.
-
-2. Se "folha_de_pagamento.comparacao_disponivel" for false, encerre a seção com 1 frase
-dizendo que nenhuma competência de Comparação Folha × Ergon foi importada ainda — pule os
-itens 3 e 4 abaixo. Caso contrário, continue:
-
-3. Uma tabela markdown (GFM, mesma sintaxe da tabela de Migração de Dados) "Comparação por
-Situação": uma linha por item de "folha_de_pagamento.comparacao_por_situacao" (a ordem já
-vem pronta — "Não Divergente" sempre primeiro), uma coluna por competência de
-"folha_de_pagamento.competencias" (cabeçalho = a competência no formato "AAAA-MM" mesmo,
-não precisa formatar). Em cada célula, use o item correspondente em "por_competencia"
-(mesma ordem de "competencias") no formato "total (percentual_do_mes%)" — ex: "111.039
-(40%)" — usando EXATAMENTE os valores já calculados, sem recalcular, e com separador de
-milhar "." (ex: "111.039", não "111039"). Primeira coluna: "Situação".
-
-4. Logo depois, outra tabela markdown "Comparação por Tipo de Rubrica — % convergente":
-uma linha por item de "folha_de_pagamento.comparacao_por_tipo_rubrica" (primeira coluna
-"Tipo"), mesmas colunas de competência. Em cada célula use o "percentual_convergente"
-correspondente no formato "XX%" (ou "—" quando for null — significa 0 linhas comparadas
-naquela competência para aquele tipo). Depois das duas tabelas, 1-2 frases apontando a
-situação mais crítica (menor % convergente, ou tipo/situação com mais divergência) se
-houver alguma clara — sem alarmismo se os números já estiverem bons.
-
-Ignore qualquer campo de "folha_de_pagamento" cujo nome comece com "_" (ex:
-"_por_tiporubr_grafico") — é usado só pelos gráficos deste relatório, nunca no texto.
-
-Não adicione seções além dessas. Não use tabelas em markdown em NENHUMA seção, EXCETO as
-tabelas pedidas em "Migração de Dados" (1 tabela) e "Folha de Pagamento" (até 2 tabelas) —
-nas demais seções use listas com "-" quando precisar enumerar itens (o texto também vai
-para PDF, que só sabe renderizar "##", parágrafo, lista com "-" e tabela markdown; qualquer
-outra coisa não renderiza bem lá).
-"""
-
-
-def montar_prompt(dados):
-    return PROMPT_TEMPLATE.format(dados_json=json.dumps(dados, ensure_ascii=False, indent=2, default=str))
-
-
-def chamar_ia(prompt):
-    # 105ª/106ª rodada — a chamada em si (com fallback automático pra
-    # OpenAI quando a Anthropic falha e OPENAI_API_KEY está configurada)
-    # saiu daqui e virou app/ia_provider.py, compartilhado com
-    # requisitos_ia.py — ver aquele módulo para detalhes.
-    #
-    # max_tokens=8000 (não o default de 2000 do ia_provider): 52ª rodada,
-    # bug real encontrado — com 4000 o relatório vinha sendo cortado ANTES
-    # de chegar nas duas últimas seções (Migração de Dados / Folha de
-    # Pagamento — ver PROMPT_TEMPLATE, elas ficam no fim de propósito). Com
-    # 8 seções e uma tabela por item de migração, 4000 tokens ficou pequeno
-    # demais; 8000 dá folga confortável mesmo com bastante atividade
-    # atrasada/itens de migração listados.
-    try:
-        texto, tokens_entrada, tokens_saida, modelo_usado, truncado = ia_provider.chamar_ia(prompt, max_tokens=8000)
-    except ia_provider.IAProviderError as e:
-        raise RelatorioExecutivoError(str(e))
-    if truncado:
-        # Não falha o relatório por causa disso (o texto gerado até aqui ainda pode ser
-        # útil), mas registra no log pra não repetir o mesmo "quadro sumiu" sem
-        # explicação — se isso aparecer de novo, é sinal de que o limite precisa subir
-        # de novo (ou o prompt precisa ficar mais enxuto).
-        print(
-            f"[relatorio_executivo] AVISO: resposta da IA ({modelo_usado}) cortada por atingir o teto de "
-            f"tokens ({tokens_saida} tokens gerados) — o relatório pode estar incompleto (seções do fim, "
-            "como Migração de Dados/Folha de Pagamento, podem ter ficado de fora).",
-            flush=True,
-        )
-    return texto, modelo_usado
-
-
-def gerar_relatorio(projeto_id, gerado_por=None):
-    """Coleta os dados, chama a IA, grava em relatorios_executivos e retorna a linha criada."""
-    dados = coletar_dados_projeto(projeto_id)
-    prompt = montar_prompt(dados)
-    conteudo_md, modelo_usado = chamar_ia(prompt)
-    row = db.execute_returning_one(
-        "INSERT INTO relatorios_executivos (projeto_id, modelo_ia, conteudo_md, dados_enviados, gerado_por) "
-        f"VALUES ({db.q(projeto_id)}, {db.q(modelo_usado)}, {db.q(conteudo_md)}, "
-        f"{db.q(json.dumps(dados, ensure_ascii=False, default=str))}::jsonb, {db.q(gerado_por)}) RETURNING *"
-    )
-    return row

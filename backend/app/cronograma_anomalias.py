@@ -23,7 +23,7 @@ Diferente do Replanejamento/Edição em Lote (que só recalculam quando o usuár
 explicitamente, num preview pontual), esta é uma checagem "ao vivo": reflete o estado
 atual do cronograma a qualquer momento, não importa como a predecessora mudou (edição
 manual, replanejamento de outro trecho, reimportação do MS Project etc.) — é o que
-alimenta o card do Dashboard e a seção correspondente do Relatório Executivo (IA).
+alimenta o card e o PDF do Dashboard.
 
 Não grava nada — só leitura/diagnóstico.
 """

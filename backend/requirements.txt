@@ -21,17 +21,17 @@ openpyxl>=3.1
 anthropic>=0.40
 reportlab>=4.0
 matplotlib>=3.8
-# anthropic: chama a API da Anthropic (Claude) para gerar o texto do
-# Relatório Executivo (IA) do Dashboard — app/relatorio_executivo.py. Exige
-# a variável de ambiente ANTHROPIC_API_KEY e acesso de saída à internet
+# anthropic: chama a API da Anthropic (Claude) no botão "Perguntar à IA" da
+# tela Analisar Requisitos — app/requisitos_ia.py, via app/ia_provider.py.
+# Exige a variável de ambiente ANTHROPIC_API_KEY e acesso de saída à internet
 # (api.anthropic.com) a partir do container do backend. Sem essa chave, o
-# botão do relatório continua existindo mas devolve um erro explicando o
-# que falta configurar — o resto do sistema funciona normalmente.
-# reportlab: monta o PDF do Relatório Executivo (app/relatorio_pdf.py) e do
+# botão devolve um erro explicando o que falta configurar — o resto do
+# sistema funciona normalmente.
+# reportlab: monta os PDFs do Dashboard (app/dashboard_pdf.py), de pendências e do
 # Relatório de Minhas Atividades (app/relatorio_atividades.py) — puro
 # Python, sem dependência de bibliotecas de sistema extras.
 # matplotlib: gera (138ª rodada) os gráficos de Migração de Dados e de Folha
-# de Pagamento embutidos no PDF do Relatório Executivo (app/
+# de Pagamento embutidos no PDF do Dashboard (app/
 # relatorio_graficos.py), usando o backend "Agg" (só renderiza em memória,
 # sem display) — mesmo espírito do reportlab: o wheel do PyPI já traz tudo
 # que precisa (freetype/libpng embutidos), não exige nenhum pacote de

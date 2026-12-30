@@ -16,8 +16,8 @@ Duas camadas, calculadas aqui e exibidas na aba Cronograma › Rota da
 Atividade Master:
 
 1. Previsão pelo cronograma (rede de dependências). Cada atividade em aberto é
-   projetada A PARTIR DE HOJE com o mesmo motor da reprojeção do Relatório
-   Executivo (relatorio_executivo._projetar_datas: concluída = data real; em
+   projetada A PARTIR DE HOJE com o mesmo motor da reprojeção do
+   Dashboard (relatorio_executivo._projetar_datas: concluída = data real; em
    andamento = extrapola o ritmo; não iniciada = depois das predecessoras).
    O fechamento de um portão é o maior Fim projetado entre as suas atividades.
    Como o cronograma importado não liga os portões à atividade-alvo, este
@@ -672,7 +672,7 @@ def calcular(projeto_id, hoje=None):
     g, folhas_de = _rede_de_folhas(atividades, folhas_ids, deps, horas_dia_util)
     ciclos_removidos = _quebrar_ciclos(g)
 
-    # projeção "a partir de hoje" nas folhas (mesmas regras do Relatório Executivo)
+    # projeção "a partir de hoje" nas folhas (mesmas regras do Dashboard)
     proj = _projetar_folhas(by_id, g, horas_dia_util, non_working, hoje)
 
     def fim_proj(a):

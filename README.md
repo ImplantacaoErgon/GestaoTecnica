@@ -97,8 +97,9 @@ na ordem do número, no SQL Editor do Supabase:
   atualizando o que já existe em vez de duplicar (ver seção **Importar
   cronograma (Excel/CSV) pela interface** abaixo).
 - `db/migration_008_atividade_master_e_relatorio_executivo.sql` — adiciona a
-  marcação de "atividade master" e a tabela de histórico do Relatório
-  Executivo (IA) do Dashboard (ver seção **Relatório Executivo (IA)** abaixo).
+  marcação de "atividade master" e a tabela `relatorios_executivos`
+  (histórico do antigo Relatório Executivo (IA), removido do sistema em
+  30/12/2026; a tabela ficou no banco, sem uso).
 - `db/migration_009_usuarios.sql` — cria a tabela de usuários com login (ver
   seção **Login e cadastro de usuários** abaixo). **Depois de rodar esta
   migração, configure `SECRET_KEY` no `.env`** (veja `.env.example`) — sem
@@ -145,7 +146,7 @@ serviço externo de autenticação.
 - **Autocadastro aberto** — qualquer pessoa que acessa o site pode se
   cadastrar sozinha ("Primeiro acesso / Criar cadastro" na tela de login),
   preenchendo todos os campos obrigatórios: e-mail, nome, telefone, empresa,
-  cargo, senha, se quer receber os Relatórios Executivos e se quer receber
+  cargo, senha, e se quer receber
   notificações por WhatsApp. Ao concluir, o acesso já é liberado na hora —
   não existe aprovação nem confirmação por e-mail.
 - **Sem perfil de administrador nesta rodada** — todo usuário autenticado
@@ -280,7 +281,7 @@ precisa ser feita pelo painel do Render:
      reaproveite o valor de desenvolvimento.
    - `SESSION_COOKIE_SECURE=true` — o Render já serve tudo em HTTPS, então
      isso deve ficar ligado em produção (ver comentário no `.env.example`).
-   - Opcionais: `ANTHROPIC_API_KEY`/`ANTHROPIC_MODEL` (Relatório Executivo)
+   - Opcionais: `ANTHROPIC_API_KEY`/`ANTHROPIC_MODEL` (Perguntar à IA)
      e `SMTP_*` (e-mail de "Esqueci a senha") — sem eles, o resto do sistema
      funciona normalmente, só essas duas funcionalidades ficam indisponíveis.
 4. Antes do primeiro acesso, rode `db/schema.sql` no SQL Editor do Supabase
@@ -347,8 +348,8 @@ relatórios e exportação XML, com a união dos caminhos de todas as Masters.
 
 - **Login e cadastro de usuários** — o acesso ao site exige login (ver seção **Login e cadastro de usuários** abaixo). Tela de "Primeiro acesso" para autocadastro, "Esqueci a senha" (gera e envia uma nova senha por e-mail), "Alterar minha senha" (logado) e uma tela em **Configurações > Usuários** para editar dados/desativar acesso de qualquer usuário cadastrado.
 - **Cadastro do projeto** — na primeira vez que o site abre sem nenhum projeto no banco, ele pede o cadastro completo (sigla, nome, instituição, fiscal, gestor, gerentes de projeto do cliente e da Consultoria, líder da Consultoria, datas de abertura/início previsto/início real, prazo total em meses, jornada padrão) antes de liberar o resto da navegação. Depois de criado, os dados ficam acessíveis a qualquer momento pelo botão **⚙ Dados do projeto** no topo da tela, inclusive para anexar arquivos ao projeto (ex: o próprio Termo de Referência, contrato).
-- **Dashboard** — KPIs gerais, progresso por frente, próximos marcos, atividades atrasadas, alerta de atividades Urgente/Alta sem responsável ou sem prazo, relatório de horas por responsável (ver seções **Horas previstas x realizadas** e **Alertas de prioridade sem dono/prazo** abaixo), botão **"↻ Atualizar"** para recarregar os números sem precisar dar F5 na página inteira, e o botão **"🧠 Gerar Relatório Executivo (IA)"** (ver seção **Relatório Executivo (IA)** abaixo).
-- **Cronograma** — Gantt + tabela, filtros por período (semana/mês/trimestre ou datas), etapa, frente, status, **Responsável Consultoria** e **Responsável cliente** (dois campos separados — ver seção **Configurações** abaixo); cadastro de atividades com dependências, requisitos vinculados, anexos, **horas previstas/realizadas**, e a marcação **★ Atividade master** (usada pelo Relatório Executivo (IA) do Dashboard — ver seção dedicada). No formulário de atividade, Etapa e Frente de Trabalho aparecem primeiro, antes dos demais campos, já que definem onde a atividade se encaixa na estrutura do projeto.
+- **Dashboard** — KPIs gerais, progresso por frente, próximos marcos, atividades atrasadas, alerta de atividades Urgente/Alta sem responsável ou sem prazo, relatório de horas por responsável (ver seções **Horas previstas x realizadas** e **Alertas de prioridade sem dono/prazo** abaixo) e botão **"↻ Atualizar"** para recarregar os números sem precisar dar F5 na página inteira.
+- **Cronograma** — Gantt + tabela, filtros por período (semana/mês/trimestre ou datas), etapa, frente, status, **Responsável Consultoria** e **Responsável cliente** (dois campos separados — ver seção **Configurações** abaixo); cadastro de atividades com dependências, requisitos vinculados, anexos, **horas previstas/realizadas**, e a marcação **★ Atividade master** (usada na previsão de conclusão do Dashboard — ver seção **Previsão das atividades master**). No formulário de atividade, Etapa e Frente de Trabalho aparecem primeiro, antes dos demais campos, já que definem onde a atividade se encaixa na estrutura do projeto.
 - **Caminho crítico** — por atividade ★ Master: a sequência que, se atrasar, atrasa a meta escolhida.
 - **Requisitos do TR** — a mesma gestão do protótipo anterior, agora em Postgres, com filtros (inclusive por tipo Funcional/Não Funcional) e vínculo a atividades. Além do **cadastro manual** e da **importação por planilha CSV** (botão "Importar CSV" — há um botão "Baixar modelo CSV" ao lado com as colunas esperadas), dá para **importar direto do documento do Termo de Referência** (botão "Importar do TR (documento)") — ver seção dedicada abaixo. Reimportar (CSV ou documento) com um código já existente **atualiza** o requisito em vez de duplicar.
 - **Riscos & Marcos** — leitura rápida (edição via API por enquanto — ver backlog abaixo).
@@ -670,49 +671,14 @@ Ainda assim, **não existe desfazer**: use com cautela, e considere exportar
 o cronograma atual (relatório em CSV, ou um backup do banco) antes de usar
 este botão se houver qualquer dúvida.
 
-## Relatório Executivo (IA)
+## Previsão das atividades master
 
-Botão **"🧠 Gerar Relatório Executivo (IA)"** no topo do Dashboard. Gera, sob
-demanda, um diagnóstico do projeto em linguagem de gestão (não técnica) —
-progresso por frente, atrasos e bloqueios mais críticos, riscos abertos, e
-uma **previsão de conclusão** da(s) atividade(s) marcada(s) como entregável
-mestre do projeto (ex: "Folha definitiva"). O texto é escrito por um modelo
-de IA (Anthropic Claude); os **números são calculados pelo backend**, não
-pela IA — ver "Como a previsão é calculada" abaixo.
+O Dashboard mostra (na tela e no PDF) uma **previsão de conclusão** das
+atividades marcadas como entregável mestre do projeto (ex: "Folha
+definitiva"). É tudo calculado pelo backend, sem IA.
 
-### Configuração (obrigatória para o botão funcionar)
-
-1. Crie uma chave de API em [console.anthropic.com](https://console.anthropic.com)
-   (aba "API Keys").
-2. Cole a chave na variável `ANTHROPIC_API_KEY` do arquivo `.env` (veja
-   `.env.example`). Sem isso, o botão continua aparecendo, mas devolve uma
-   mensagem explicando o que falta configurar — o resto do sistema funciona
-   normalmente.
-3. Depois de editar o `.env`, suba de novo com `--build` para a imagem
-   pegar a dependência nova (`anthropic`, adicionada ao `requirements.txt`):
-   ```bash
-   docker compose -f docker-compose.supabase.yml up -d --build
-   ```
-4. Cada relatório gerado consome créditos da conta Anthropic (cobrança por
-   uso — veja o preço atual em [anthropic.com/pricing](https://www.anthropic.com/pricing);
-   um relatório típico custa poucos centavos de dólar). O modelo usado é
-   configurável pela variável `ANTHROPIC_MODEL` (padrão:
-   `claude-sonnet-4-5-20250929`) — troque aqui se a Anthropic lançar um
-   modelo mais novo depois desta implantação.
-
-### O que sai do seu ambiente
-
-Ao clicar em "Gerar relatório", os seguintes dados do **projeto de
-implantação** (não da folha de pagamento real dos servidores do órgão) são
-enviados à API da Anthropic para gerar o texto: nomes e códigos de
-atividades, prazos, status, percentuais concluídos, nomes de responsáveis
-Consultoria/cliente, descrições de riscos abertos. Isso é necessariamente
-externo ao seu ambiente (Docker/Supabase) — só configure a chave da API se
-esse envio já estiver autorizado pelo cliente. Cada relatório gerado fica
-salvo (texto + retrato exato dos dados enviados) na tabela
-`relatorios_executivos`, para auditoria: é possível abrir o histórico
-("Relatórios anteriores" no topo do modal) e ver exatamente que números
-embasaram cada diagnóstico já apresentado.
+> O antigo **Relatório Executivo (IA)**, que redigia um diagnóstico em cima
+> desses números, foi removido em 30/12/2026 por consumir muitos tokens.
 
 ### Marcando a(s) atividade(s) master
 
@@ -720,17 +686,10 @@ No formulário de qualquer atividade, marque o campo **"★ Atividade master"**
 para indicar que ela é um entregável mestre do projeto (o exemplo típico
 aqui é a atividade de processamento da Folha Definitiva). Pode marcar mais
 de uma. Atividades marcadas aparecem com ★ na lista do Cronograma. Sem
-nenhuma atividade marcada, o relatório ainda é gerado, mas avisa que não há
-como calcular uma previsão de conclusão até que pelo menos uma seja
-marcada.
+nenhuma atividade marcada, o card do Dashboard avisa que não há previsão a
+mostrar.
 
 ### Como a previsão é calculada
-
-**Isto é calculado por código Python determinístico — a IA não inventa nem
-recalcula essas datas, só interpreta e explica o resultado.** O motivo: um
-modelo de linguagem não é confiável para aritmética de datas em cima de uma
-tabela com centenas de linhas, e para um relatório apresentado a um órgão
-público isso precisa ser auditável e sempre igual para os mesmos dados.
 
 O algoritmo (em `backend/app/relatorio_executivo.py`, função
 `_projetar_datas`) é uma extrapolação simples do ritmo de execução
@@ -753,7 +712,7 @@ observado, propagada pela cadeia de dependências:
   "baixa" — é um piso mínimo, não uma previsão real, porque não há como
   saber quando um bloqueio será resolvido.
 
-O relatório também lista, para cada atividade master, se ela depende
+O cálculo também identifica, para cada atividade master, se ela depende
 (direta ou indiretamente) de alguma atividade **Bloqueada** — esse é o
 sinal de risco mais concreto que existe num cronograma, porque só se
 resolve com uma decisão humana, não com mais prazo.
@@ -761,14 +720,6 @@ resolve com uma decisão humana, não com mais prazo.
 Essa reprojeção é independente da tela **Caminho Crítico**: aquela parte das
 datas previstas e só desloca o que venceu ou foi empurrado; esta extrapola o
 ritmo de execução. As duas podem dar datas diferentes.
-
-### Formato de saída
-
-O relatório aparece na tela (dentro do próprio modal) e também pode ser
-baixado em PDF (botão "⬇ Baixar PDF"), já formatado com cabeçalho, título
-do projeto e um aviso no rodapé lembrando que é conteúdo gerado por IA e
-que deve passar por revisão do gerente de projeto antes de qualquer
-apresentação oficial ao cliente.
 
 ## Importação de um cronograma real do MS Project (Excel) — script de linha de comando
 
@@ -949,7 +900,7 @@ backlog abaixo para uma possível integração futura.
   editou/desativou o cadastro de quem (hoje só fica o `ultimo_login_em`).
 - Tela dedicada para lançar ciclos de migração semanais (`ciclos_migracao`) e ver a evolução da taxa de rejeição.
 - Módulo de Rubricas da Folha de Pagamento (o levantamento com ~30 campos por rubrica, discutido antes de partirmos para o banco Postgres).
-- Exportação de relatórios operacionais (ex: lista de atividades filtrada, resumo por frente) em PDF/Excel a partir das views prontas — hoje só o Relatório Executivo (IA) tem exportação em PDF (ver seção dedicada acima); os demais relatórios do Dashboard ainda são só leitura na tela.
+- Exportação de relatórios operacionais (ex: lista de atividades filtrada, resumo por frente) em PDF/Excel a partir das views prontas — hoje só o Dashboard, as pendências e o Relatório de Horas têm exportação em PDF; os demais relatórios do Dashboard ainda são só leitura na tela.
 - ✅ **"Minhas atividades" — grade semanal de horas por consultor** — ver
   seção dedicada acima. Ficou de fora de propósito: integrar a soma das
   horas confirmadas dia a dia com o total agregado
@@ -985,22 +936,9 @@ inflar demais o escopo sem uma conversa antes):
     determinísticas (não-IA) cruzando relatos, pendências vencidas/perto do
     limite e o histórico de status, pra destacar atividades "anômalas" sem
     precisar caçar isso manualmente atividade por atividade.
-  - ✅ **Fase 3 — relatório executivo assistido por IA** — chegou antes das
-    fases 1/2 (pedido explícito numa rodada seguinte), na forma do botão
-    **"🧠 Gerar Relatório Executivo (IA)"** do Dashboard — ver seção
-    **Relatório Executivo (IA)** acima. É gerado sob demanda (não periódico
-    automático), e sempre como texto para um gestor humano revisar antes de
-    apresentar ao cliente — nunca como decisão automática ou coordenação
-    autônoma do projeto (mesma decisão de design já tomada aqui antes,
-    reafirmada nessa rodada, dado o contexto de contrato público). Os
-    NÚMEROS do relatório (previsão de prazo, atraso projetado) são
-    calculados por código determinístico, não pela IA — só a redação do
-    texto é gerada por IA. Ficou de fora dessa implementação: usar o
-    acumulado de relatos de andamento (fase 1) como insumo do diagnóstico —
-    hoje o relatório olha status/percentual/datas, mas não lê o texto dos
-    relatos; e o radar de anomalias (fase 2) continua não implementado, então
-    o relatório não aponta pendências vencidas especificamente por esse
-    caminho (aparecem indiretamente via atividades atrasadas/bloqueadas).
+  - **Fase 3 — relatório executivo assistido por IA**: chegou a existir como
+    botão do Dashboard e foi removido em 30/12/2026 por consumir muitos
+    tokens.
 - Validar que as datas de uma atividade caem dentro do período da sua Etapa
   (hoje não há essa checagem — dá pra cadastrar uma atividade com data fora
   da janela da etapa sem aviso nenhum).

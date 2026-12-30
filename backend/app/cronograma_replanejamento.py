@@ -149,7 +149,7 @@ def calcular(projeto_id, data_ancora, status_familia_concluida):
         # data fixada (não a real). Ela ainda entra normalmente no grafo como
         # predecessora das sucessoras dela. Se alguma predecessora dela "puxaria" a
         # fixada pra uma data diferente, isso não é reportado aqui — ver
-        # app/cronograma_anomalias.py (usado pelo Dashboard e pelo Relatório Executivo).
+        # app/cronograma_anomalias.py (usado pelo Dashboard).
         if a.get("data_execucao_fixada") and a.get("dtini_prev") and a.get("dtfim_prev"):
             ini_fix, fim_fix = _to_date(a["dtini_prev"]), _to_date(a["dtfim_prev"])
             ES[n] = offset(ini_fix)

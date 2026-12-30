@@ -28,7 +28,7 @@ def _business_day_offset(base_date, non_working, n):
 def dias_uteis_entre(data_inicio, data_fim, non_working=frozenset()):
     """Quantidade de dias úteis entre duas datas (>= 0; se data_fim < data_inicio,
     retorna a diferença negativa — quem chama decide o que fazer com atraso).
-    Usada pelo relatório executivo (app/relatorio_executivo.py) para medir ritmo
+    Usada por app/relatorio_executivo.py para medir ritmo
     de execução (% concluído por dia útil decorrido) e reprojetar prazos."""
     if data_fim == data_inicio:
         return 0
