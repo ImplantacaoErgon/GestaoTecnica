@@ -1,7 +1,8 @@
 """
-Rota para a folha definitiva — previsão de conclusão da atividade-alvo escolhida
-pelo usuário (por padrão a "Processamento da Folha Definitiva") a partir dos seus
-PORTÕES (pré-requisitos), com a lista do que está travando cada um.
+Rota da Atividade Master (antes "Rota da Folha Definitiva") — previsão de
+conclusão da atividade-alvo escolhida pelo usuário (por padrão a "Processamento
+da Folha Definitiva") a partir dos seus PORTÕES (pré-requisitos), com a lista do
+que está travando cada um.
 
 Pedido do usuário (verbatim):
   "Analise uma forma do nosso sistema 'prever' a real data de conclusão com
@@ -11,8 +12,8 @@ Pedido do usuário (verbatim):
    Pelo menos 1 paralelo realizado. O que vc sugere para que possamos ter uma
    consulta dos 'gargalos' que impedem o atendimento dessa atividade"
 
-Duas camadas, calculadas aqui e exibidas na aba Cronograma › Rota da Folha
-Definitiva:
+Duas camadas, calculadas aqui e exibidas na aba Cronograma › Rota da
+Atividade Master:
 
 1. Previsão pelo cronograma (rede de dependências). Cada atividade em aberto é
    projetada A PARTIR DE HOJE com o mesmo motor da reprojeção do Relatório
