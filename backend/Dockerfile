@@ -8,12 +8,18 @@
 FROM python:3.11-slim
 
 # psql client — usado por app/db.py para falar com o Postgres (ver comentário lá)
-RUN apt-get update && apt-get install -y --no-install-recommends postgresql-client \
+# Java — só para ler o .mpp do Microsoft Project (app/cronograma_mpp.py). Roda
+# como processo à parte, alguns segundos por importação; parado não usa memória.
+RUN mkdir -p /usr/share/man/man1 && apt-get update \
+    && apt-get install -y --no-install-recommends postgresql-client default-jre-headless \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 COPY backend/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
+# mpxj: só os .jar interessam. --no-deps evita o JPype (Java DENTRO do processo
+# Python, que prenderia a memória no worker).
+RUN pip install --no-cache-dir --no-deps mpxj==16.12.2
 
 COPY backend/app ./app
 COPY backend/run.py .

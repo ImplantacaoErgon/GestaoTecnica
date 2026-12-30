@@ -12,7 +12,7 @@ from datetime import datetime, date, timedelta
 
 from flask import Flask, request, jsonify, send_from_directory, send_file, abort, session
 
-from . import db, caminho_critico, tr_parser, cronograma_import, cronograma_versoes, cronograma_replanejamento, cronograma_edicao_lote, cronograma_renumeracao, cronograma_anomalias, cronograma_export, cronograma_export_xml, cronograma_export_monday, cronograma_comparacao, relatorio_executivo, relatorio_pdf, dashboard_pdf, auth, minhas_atividades, relatorio_atividades, manuais, auditoria, rubricas_import, rubricas_reconciliacao, rubricas_depara_analise, drive_rubricas, rubricas_auto_update, comparacao_folha, comparacao_folha_import, comparacao_folha_dashboard_snapshots, comparacao_folha_rubrica_situacao_export, google_drive, migracao_quadro_export, requisitos_ia, migracao_rejeicoes, migracao_rejeicoes_import, migracao_rejeicoes_analise, migracao_depara, ciclos_migracao_import, pendencias_pdf, rota_folha_definitiva
+from . import db, caminho_critico, tr_parser, cronograma_import, cronograma_versoes, cronograma_replanejamento, cronograma_edicao_lote, cronograma_renumeracao, cronograma_anomalias, cronograma_export, cronograma_export_xml, cronograma_export_msproject, cronograma_mpp, cronograma_export_monday, cronograma_comparacao, relatorio_executivo, relatorio_pdf, dashboard_pdf, auth, minhas_atividades, relatorio_atividades, manuais, auditoria, rubricas_import, rubricas_reconciliacao, rubricas_depara_analise, drive_rubricas, rubricas_auto_update, comparacao_folha, comparacao_folha_import, comparacao_folha_dashboard_snapshots, comparacao_folha_rubrica_situacao_export, google_drive, migracao_quadro_export, requisitos_ia, migracao_rejeicoes, migracao_rejeicoes_import, migracao_rejeicoes_analise, migracao_depara, ciclos_migracao_import, pendencias_pdf, rota_folha_definitiva
 
 UPLOAD_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "uploads")
 FRONTEND_DIR = os.environ.get(
@@ -4238,6 +4238,56 @@ def create_app():
             return jsonify({"erro": f"Falha inesperada durante a importação: {e}"}), 500
         return jsonify(resultado)
 
+    # ------------------------------- cronograma administrado no MS Project
+    @app.post("/api/cronograma/importar-mpp/preview")
+    def cronograma_importar_mpp_preview():
+        """Lê o .mpp (ou o .xml salvo pelo Project) e devolve tudo que vai
+        mudar, sem gravar. Com `token` no lugar do arquivo, refaz a prévia do
+        mesmo arquivo com outra opção de códigos. Ver app/cronograma_mpp.py."""
+        projeto_id = request.form.get("projeto_id")
+        file, token = request.files.get("file"), request.form.get("token")
+        ajustar = request.form.get("ajustar_codigos", "1") == "1"
+        if not (projeto_id and (file or token)):
+            return jsonify({"erro": "projeto_id e file são obrigatórios"}), 400
+        try:
+            if file:
+                return jsonify(cronograma_mpp.preview(projeto_id, file.read(), file.filename or "", ajustar))
+            return jsonify(cronograma_mpp.refazer_previa(token, projeto_id, ajustar))
+        except cronograma_import.ImportacaoError as e:
+            return jsonify({"erro": str(e)}), 400
+
+    @app.post("/api/cronograma/importar-mpp/confirmar")
+    def cronograma_importar_mpp_confirmar():
+        """Grava a prévia, numa transação só. `gerar_versao` guarda antes uma
+        foto do cronograma atual em Versões do cronograma."""
+        data = request.get_json(force=True) or {}
+        projeto_id, usuario = data.get("projeto_id"), request.headers.get("X-Usuario", "")
+        if not (data.get("token") and projeto_id and data.get("assinatura")):
+            return jsonify({"erro": "token, projeto_id e assinatura são obrigatórios"}), 400
+        versao = {}
+
+        def gerar_versao():
+            if data.get("gerar_versao"):
+                versao.update(cronograma_versoes.criar_versao(
+                    projeto_id, "Antes de importar o .mpp", usuario, ATIVIDADE_SELECT))
+
+        try:
+            r = cronograma_mpp.confirmar(
+                data["token"], projeto_id, data["assinatura"], bool(data.get("ajustar_codigos", True)),
+                bool(data.get("remover_fora")), bool(data.get("incluir_recessos")), gerar_versao)
+        except cronograma_import.ImportacaoError as e:
+            return jsonify({"erro": str(e)}), 400
+        r["versao"] = versao.get("numero_versao")
+        projeto = db.fetch_one(f"SELECT nome FROM projetos WHERE id = {db.q(projeto_id)}")
+        auditoria.registrar_evento_manual(
+            "edicao",
+            f'Importou o cronograma do Microsoft Project no projeto "{projeto["nome"]}": {r["novas"]} atividade(s) nova(s), '
+            f'{r["alteradas"]} alterada(s), {r["removidas"]} removida(s)',
+            entidade="atividades", entidade_rotulo=projeto["nome"], projeto_id=projeto_id, sensivel=bool(r["removidas"]),
+            detalhes={k: v for k, v in r.items() if k != "avisos"},
+        )
+        return jsonify(r)
+
     @app.get("/api/cronograma/resumo-remocao")
     def cronograma_resumo_remocao():
         """Contagens do que seria apagado por /remover-tudo, para o front
@@ -4323,24 +4373,16 @@ def create_app():
     def cronograma_exportar_xml():
         """Exporta o cronograma do projeto INTEIRO (sem filtros — ver
         justificativa no docstring de app/cronograma_export_xml.py) num XML
-        MSPDI. Botão "Exportar XML (ProjectLibre)" na tela de Cronograma,
-        69ª rodada — pedido explícito do cliente: incluir dependências e %
-        de conclusão. Botão irmão "Exportar XML (Microsoft Project)",
-        73ª rodada: mesmo gerador, mesmo arquivo — só muda o NAMESPACE do
-        `<Project>` raiz (`alvo=projectlibre|msproject`, ver "Dois botões,
-        dois namespaces" no docstring de cronograma_export_xml.py) e o nome
-        do arquivo baixado, pra deixar claro pra qual ferramenta cada
-        download foi pensado."""
+        MSPDI. Dois botões, dois geradores: `alvo=projectlibre`
+        (cronograma_export_xml.py) e `alvo=msproject`
+        (cronograma_export_msproject.py, que segura as datas, o % e as
+        predecessoras para o Project abrir igual ao sistema)."""
         projeto_id = request.args.get("projeto_id")
         if not projeto_id:
             return jsonify({"erro": "projeto_id é obrigatório"}), 400
         alvo = request.args.get("alvo", "projectlibre")
         if alvo not in ("projectlibre", "msproject"):
             return jsonify({"erro": "alvo inválido — use 'projectlibre' ou 'msproject'"}), 400
-        namespace = (
-            cronograma_export_xml.NAMESPACE_MS_PROJECT if alvo == "msproject"
-            else cronograma_export_xml.NAMESPACE_PROJECTLIBRE
-        )
         projeto = db.fetch_one(f"SELECT * FROM projetos WHERE id = {db.q(projeto_id)}")
         if not projeto:
             abort(404)
@@ -4365,9 +4407,13 @@ def create_app():
         for r in deps_rows:
             deps_por_atividade.setdefault(r["atividade_id"], []).append(r)
         try:
-            xml_bytes = cronograma_export_xml.gerar_xml_bytes(
-                projeto, atividades, marcos, deps_por_atividade, namespace=namespace,
-            )
+            if alvo == "msproject":
+                feriados = [r["data"] for r in db.fetch_all(
+                    f"SELECT data FROM calendario_util WHERE projeto_id = {db.q(projeto_id)} AND util = FALSE")]
+                xml_bytes = cronograma_export_msproject.gerar_xml_bytes(
+                    projeto, atividades, marcos, deps_por_atividade, feriados)
+            else:
+                xml_bytes = cronograma_export_xml.gerar_xml_bytes(projeto, atividades, marcos, deps_por_atividade)
         except Exception as e:
             print(f"[cronograma_export_xml] erro ao gerar XML: {e}", flush=True)
             import traceback

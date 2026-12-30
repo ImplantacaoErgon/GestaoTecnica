@@ -1301,9 +1301,10 @@
       </div>
       <div style="display:flex;gap:10px;flex-wrap:wrap;">
         <button class="btn secondary small" id="btn-import-cronograma">Importar Cronograma (Excel/CSV)</button>
+        <button class="btn secondary small" id="btn-import-mpp" title="Carrega o cronograma administrado no Microsoft Project: envie o .mpp, confira tudo que vai mudar e confirme">📥 Importar .mpp (Microsoft Project)</button>
         <button class="btn secondary small" id="btn-exportar-cronograma" title="Exporta as atividades numa planilha Excel — com filtros opcionais de Etapa, Frente e período">📤 Exportar Cronograma (Excel)</button>
         <button class="btn secondary small" id="btn-exportar-cronograma-xml" title="Exporta o cronograma inteiro (com dependências e % concluído) num XML para abrir no ProjectLibre">📤 Exportar XML (ProjectLibre)</button>
-        <button class="btn secondary small" id="btn-exportar-cronograma-xml-msproject" title="Exporta o cronograma inteiro (com dependências e % concluído) num XML para abrir no Microsoft Project">📤 Exportar XML (Microsoft Project)</button>
+        <button class="btn secondary small" id="btn-exportar-cronograma-xml-msproject" title="Exporta o cronograma inteiro num XML que o Microsoft Project abre com as mesmas datas, % concluído, predecessoras, grupos e feriados do sistema. Depois de editar, volte pelo Importar .mpp">📤 Exportar XML (Microsoft Project)</button>
         <button class="btn secondary small" id="btn-exportar-cronograma-monday" title="Exporta o cronograma inteiro (sequência do WBS, predecessoras e % concluído) numa planilha pronta para importar no monday.com — inclui a aba Dependências para ligar as predecessoras depois da importação">📤 Exportar para monday.com</button>
         <button class="btn secondary small" id="btn-versoes-cronograma" title="Gera e consulta fotos completas do cronograma ao longo do tempo">🕘 Versões do cronograma</button>
         <button class="btn secondary small" id="btn-replanejar-cronograma" title="Recalcula as datas previstas das atividades incompletas, respeitando as dependências">🔄 Replanejar cronograma</button>
@@ -3142,6 +3143,38 @@
   </div>
 </div>
 
+<!-- ================= MODAL: IMPORTAR .MPP (MICROSOFT PROJECT) ================= -->
+<div class="overlay" id="overlay-importar-mpp" hidden>
+  <div class="modal wide">
+    <div class="modal-head"><h2>Importar .mpp (Microsoft Project)</h2><button class="btn ghost" id="mpp-close">✕</button></div>
+    <div class="modal-body single-col" id="mpp-step-upload">
+      <div class="field full">
+        <label>Arquivo do Microsoft Project (.mpp, ou o .xml salvo por ele)</label>
+        <input id="mpp-file" type="file" accept=".mpp,.xml">
+        <p class="muted" style="margin-top:8px;">
+          Nada é gravado agora: a próxima tela mostra tudo que vai mudar, para você confirmar. O arquivo manda em nome, código,
+          datas, esforço, % concluído e predecessoras. Etapa, Frente, responsáveis, tipo, prioridade, observações e os demais
+          campos que só existem no sistema ficam como estão.
+        </p>
+      </div>
+    </div>
+    <div class="modal-body single-col" id="mpp-step-preview" hidden>
+      <div class="kpis" id="mpp-resumo" style="margin-bottom:14px;"></div>
+      <div id="mpp-avisos"></div>
+      <div id="mpp-opcoes" style="display:flex;flex-direction:column;gap:8px;margin-bottom:14px;font-size:13px;"></div>
+      <div id="mpp-listas"></div>
+    </div>
+    <div class="modal-foot">
+      <span id="mpp-foot-hint" class="muted"></span>
+      <div style="display:flex;gap:8px;">
+        <button class="btn secondary" id="mpp-cancel">Cancelar</button>
+        <button class="btn" id="mpp-analisar">Analisar arquivo</button>
+        <button class="btn" id="mpp-confirmar" hidden>Confirmar e carregar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- ================= MODAL: LIMPAR COMPETÊNCIA (COMPARAÇÃO FOLHA) ================= -->
 <div class="overlay" id="overlay-limpar-competencia-cf" hidden>
   <div class="modal" style="max-width:480px;">
@@ -4074,7 +4107,7 @@ async function afterProjetoReady(){
   ]);
   aplicarMarcaNoTopo();
   fillStaticSelects();
-  wireNav(); wireDashboardRefresh(); wireHorasRecursoFiltro(); wireRelatorioExecutivo(); wireDashboardPdf(); wireRelatorioAtividades(); wireAtividadeModal(); wireRequisitoModal(); wireFilters(); wireGanttToolbar(); wireImportCsv(); wireImportDocumentoTr(); wireImportCronograma(); wireExportarCronograma(); wireExportarCronogramaXml(); wireRemoverCronograma(); wireRemoverRequisitos(); wireVersoesCronograma(); wireReplanejarCronograma(); wireEdicaoLoteCronograma(); wireRenumerarCronograma();
+  wireNav(); wireDashboardRefresh(); wireHorasRecursoFiltro(); wireRelatorioExecutivo(); wireDashboardPdf(); wireRelatorioAtividades(); wireAtividadeModal(); wireRequisitoModal(); wireFilters(); wireGanttToolbar(); wireImportCsv(); wireImportDocumentoTr(); wireImportCronograma(); wireImportMpp(); wireExportarCronograma(); wireExportarCronogramaXml(); wireRemoverCronograma(); wireRemoverRequisitos(); wireVersoesCronograma(); wireReplanejarCronograma(); wireEdicaoLoteCronograma(); wireRenumerarCronograma();
   wireConfiguracoes(); wireParametros(); wireMinhasAtividades(); wireManuaisPane(); wireAnalisarRequisitos(); wireFaturaModal(); wireFaturaFiltros(); wireAuditoriaPane(); wireRiscoModal(); wireMarcoModal(); wirePendenciaModal(); wireItemMigracaoModal(); wireMigracaoFiltros(); wireQuadroCicloModal(); wireImportCiclosMigracao(); wireMigracaoRejeicoesPane(); wireRubricaModal(); wireRubricasFiltros(); wireRubAnaliseDatas(); wireRubAnaliseDepara(); wireRubKpisFiltro(); wireRubricasPorEmpresaFiltros(); wireImportRubricas(); wireComparacaoFolhaPane(); wireComparacaoFolhaDashboard(); wireVexFolhaComparacaoToggle(); wireVexMigracaoEvolucaoSelect();
   setupCsvTemplateLink();
   await Promise.all([loadAtividades(), loadRequisitos(), loadRiscosMarcos(), loadFaturas(), loadPendencias(), loadItensMigracao(), loadRubricas(), loadRubricasAutoUpdateStatus()]);
@@ -10574,6 +10607,121 @@ async function confirmarImportacaoTr(){
 
 // ================= IMPORTAÇÃO DE CRONOGRAMA (Excel/CSV) =================
 let crToken = null, crGruposEtapa = [], crGruposFrente = [], crConfirmando = false;
+
+let mppPrevia = null;
+
+function resetMpp(){
+  mppPrevia = null;
+  $("mpp-file").value = "";
+  $("mpp-step-upload").hidden = false;
+  $("mpp-step-preview").hidden = true;
+  $("mpp-analisar").hidden = false;
+  $("mpp-confirmar").hidden = true;
+  $("mpp-foot-hint").textContent = "";
+}
+
+function mppTabela(titulo, colunas, linhas, aberta){
+  if(!linhas.length) return "";
+  return `<details ${aberta ? "open" : ""} style="margin-bottom:12px;"><summary style="cursor:pointer;font-weight:600;font-size:13.5px;margin-bottom:6px;">${esc(titulo)} (${linhas.length})</summary>
+    <div class="table-wrap" style="max-height:34vh;"><table><thead><tr>${colunas.map(c=>`<th>${esc(c)}</th>`).join("")}</tr></thead>
+    <tbody>${linhas.map(l=>`<tr>${l.map(c=>`<td style="white-space:normal;vertical-align:top;">${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div></details>`;
+}
+
+function mostrarPreviaMpp(p){
+  mppPrevia = p;
+  const r = p.resumo, fora = p.fora_do_arquivo;
+  const presas = fora.filter(f=>f.preso_por).length;
+  const nadaMuda = !r.novas && !r.alteradas && !fora.length;
+  $("mpp-resumo").innerHTML = [["Tarefas no arquivo", r.tarefas], ["Alteradas", r.alteradas], ["Novas", r.novas],
+    ["Sem mudança", r.iguais], ["Só no sistema", r.fora_do_arquivo], ["Predecessoras", r.predecessoras]]
+    .map(([l,v])=>`<div class="kpi"><div class="label">${l}</div><div class="value">${v}</div></div>`).join("");
+  $("mpp-avisos").innerHTML = (nadaMuda ? `<p style="margin:0 0 12px;"><strong>O sistema já está igual ao arquivo.</strong></p>` : "") +
+    (p.avisos.length ? `<div style="border:1px solid var(--border);border-radius:8px;padding:10px 14px;margin-bottom:14px;font-size:12.5px;max-height:18vh;overflow:auto;">
+      <strong>Avisos</strong><ul style="margin:6px 0 0;padding-left:18px;">${p.avisos.map(a=>`<li>${esc(a)}</li>`).join("")}</ul></div>` : "");
+
+  // as escolhas já feitas sobrevivem a "Ajustar códigos", que refaz a prévia
+  const marcado = (id, padrao)=>{ const el = $(id); return (el ? el.checked : padrao) ? "checked" : ""; };
+  const opcao = (id, padrao, html)=>`<label style="display:flex;gap:8px;align-items:flex-start;"><input type="checkbox" id="${id}" ${marcado(id, padrao)}><span>${html}</span></label>`;
+  let op = opcao("mpp-op-versao", true, "Gerar uma versão do cronograma atual antes de carregar (fica em Versões do cronograma)");
+  if(p.trocas_codigo.length || !p.ajustar_codigos)
+    op += `<label style="display:flex;gap:8px;align-items:flex-start;"><input type="checkbox" id="mpp-op-codigos" ${p.ajustar_codigos ? "checked" : ""}><span>
+      Ajustar os códigos que não seguem o grupo da tarefa no Project${p.trocas_codigo.length ? ` (${p.trocas_codigo.length}, listados abaixo)` : ""}.
+      Desmarcado, o sistema grava o código exatamente como está no arquivo, e a tarefa pode aparecer fora do grupo dela.</span></label>`;
+  if(fora.length > presas)
+    op += opcao("mpp-op-remover", false, `Remover do sistema ${fora.length - presas} atividade(s) que não estão no arquivo${presas ? ` (outras ${presas} têm registros vinculados e serão mantidas)` : ""}`);
+  if(p.recessos.length)
+    op += opcao("mpp-op-recessos", true, `Incluir no Calendário de Feriados ${p.recessos.length} dia(s) sem expediente no Project, para as durações baterem nos dois lados: ${esc(p.recessos.join(", "))}`);
+  $("mpp-opcoes").innerHTML = op;
+  if($("mpp-op-codigos")) $("mpp-op-codigos").addEventListener("change", ()=>analisarMpp(true));
+
+  const risco = v=>`<span class="muted" style="text-decoration:line-through;">${esc(v)}</span>`;
+  $("mpp-listas").innerHTML =
+    mppTabela("Atividades alteradas", ["Código", "Atividade", "O que muda"], p.mudancas.map(m=>[esc(m.codigo), esc(m.nome),
+      m.difs.map(d=>`<div><strong>${esc(d.campo)}:</strong> ${risco(d.de)} → ${esc(d.para)}</div>`).join("")]), true) +
+    mppTabela("Atividades novas", ["Código", "Atividade", "Início", "Fim", "%", "Frente"],
+      p.novas.map(n=>[esc(n.codigo), esc(n.nome), esc(n.ini), esc(n.fim), n.pct+"%", esc(n.frente||"—")]), true) +
+    mppTabela("Atividades do sistema que não estão no arquivo", ["Código", "Atividade", "Registros vinculados"],
+      fora.map(f=>[esc(f.codigo||"—"), esc(f.nome), esc(f.preso_por||"—")]), true) +
+    mppTabela("Códigos ajustados ao grupo do Project", ["Atividade", "No arquivo", "No sistema"],
+      p.trocas_codigo.map(t=>[esc(t.nome), esc(t.de), esc(t.para)]), false);
+
+  $("mpp-step-upload").hidden = true;
+  $("mpp-step-preview").hidden = false;
+  $("mpp-analisar").hidden = true;
+  $("mpp-confirmar").hidden = false;
+  $("mpp-foot-hint").textContent = p.arquivo || "";
+}
+
+async function analisarMpp(refazer){
+  const fd = new FormData();
+  fd.append("projeto_id", PROJETO.id);
+  if(refazer){
+    fd.append("token", mppPrevia.token);
+    fd.append("ajustar_codigos", $("mpp-op-codigos").checked ? "1" : "0");
+  } else {
+    const file = $("mpp-file").files[0];
+    if(!file){ toast("Selecione o arquivo .mpp.", true); return; }
+    fd.append("file", file);
+  }
+  const btn = refazer ? $("mpp-confirmar") : $("mpp-analisar"), rotulo = btn.textContent;
+  btn.disabled = true; btn.textContent = refazer ? "Recalculando…" : "Convertendo… (pode levar até 1 minuto)";
+  try{
+    mostrarPreviaMpp(await api("/cronograma/importar-mpp/preview", {method:"POST", body:fd}));
+  } catch(e){
+    if(refazer) $("mpp-op-codigos").checked = mppPrevia.ajustar_codigos;
+  } finally {
+    btn.disabled = false; btn.textContent = rotulo;
+  }
+}
+
+function wireImportMpp(){
+  const fechar = ()=>{ $("overlay-importar-mpp").hidden = true; };
+  $("btn-import-mpp").addEventListener("click", ()=>{
+    if(!PROJETO){ toast("Selecione um projeto primeiro.", true); return; }
+    $("mpp-opcoes").innerHTML = "";
+    resetMpp();
+    $("overlay-importar-mpp").hidden = false;
+  });
+  $("mpp-close").addEventListener("click", fechar);
+  $("mpp-cancel").addEventListener("click", fechar);
+  $("mpp-analisar").addEventListener("click", ()=>analisarMpp(false));
+  $("mpp-confirmar").addEventListener("click", async ()=>{
+    const marcada = id=>!!($(id) && $(id).checked);
+    if(marcada("mpp-op-remover") && !confirm("As atividades que não estão no arquivo serão apagadas do sistema. Continuar?")) return;
+    const btn = $("mpp-confirmar");
+    btn.disabled = true; btn.textContent = "Carregando…";
+    try{
+      const r = await api("/cronograma/importar-mpp/confirmar", {method:"POST", body: JSON.stringify({
+        token: mppPrevia.token, projeto_id: PROJETO.id, assinatura: mppPrevia.assinatura, ajustar_codigos: mppPrevia.ajustar_codigos,
+        gerar_versao: marcada("mpp-op-versao"), remover_fora: marcada("mpp-op-remover"), incluir_recessos: marcada("mpp-op-recessos"),
+      })});
+      fechar();
+      toast(`Cronograma carregado: ${r.alteradas} alterada(s), ${r.novas} nova(s), ${r.removidas} removida(s).${r.versao ? ` Versão ${r.versao} guardada.` : ""}`);
+      await loadAtividades(); renderCronograma();
+    } catch(e){ /* api() já mostrou o erro */ }
+    finally { btn.disabled = false; btn.textContent = "Confirmar e carregar"; }
+  });
+}
 
 function wireImportCronograma(){
   $("btn-import-cronograma").addEventListener("click", openImportarCronogramaModal);

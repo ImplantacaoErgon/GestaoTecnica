@@ -553,6 +553,24 @@ em TRs que fogem do padrão descrito acima (por exemplo, sem um anexo dedicado
 de requisitos técnicos, ou com uma numeração de seções muito diferente). Nesses
 casos os avisos da etapa de análise apontam o que não foi reconhecido.
 
+## Administrar o cronograma no Microsoft Project
+
+Ciclo: **Exportar XML (Microsoft Project)** → abrir e editar no Project → salvar
+em `.mpp` → **Importar .mpp (Microsoft Project)** → conferir a prévia → confirmar.
+
+- **Exportação** (`app/cronograma_export_msproject.py`): datas, % concluído,
+  predecessoras, grupos, marcos e feriados iguais aos do sistema. Quando o
+  esforço não cabe entre as datas, valem as datas e a duração é recalculada.
+  O id de cada atividade viaja no campo Texto30: não apague essa coluna.
+- **Importação** (`app/cronograma_mpp.py`): o arquivo manda em nome, código,
+  datas, esforço, % e predecessoras; os campos que só existem no sistema não
+  mudam. A prévia lista tudo antes de gravar. Remover o que não está no arquivo
+  é opcional e poupa atividades com fatura, rubrica, horas etc.
+- **Conversão**: o `.mpp` é lido pela biblioteca MPXJ (Java, instalada no
+  `Dockerfile`) num processo à parte. Também aceita o `.xml` salvo pelo Project,
+  sem Java. Fora do Docker: `pip install --no-deps mpxj==16.12.2` e Java no PATH
+  (ou `JAVA_BIN` e `MPXJ_LIB`).
+
 ## Importar cronograma (Excel/CSV) pela interface
 
 Botão **"Importar Cronograma (Excel/CSV)"** na aba Cronograma — pensado para
