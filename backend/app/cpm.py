@@ -1,6 +1,6 @@
 """
 Funções de dia útil compartilhadas pelos motores de cronograma (Caminho
-Crítico, Rota da Folha Definitiva, Replanejamento, Edição em massa, Relatório
+Crítico, Rota da Atividade Master, Replanejamento, Edição em massa, Relatório
 Executivo e exportação XML). O cálculo do caminho crítico está em
 app/caminho_critico.py.
 """
