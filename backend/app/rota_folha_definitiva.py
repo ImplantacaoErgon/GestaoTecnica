@@ -63,7 +63,7 @@ from datetime import date, timedelta
 
 import networkx as nx
 
-from . import db
+from . import db, rota_explicacao
 from .cpm import _dur_dias, _business_day_offset, dias_uteis_entre
 from .relatorio_executivo import STATUS_FAMILIA_CONCLUIDA, _parse_data
 
@@ -560,31 +560,50 @@ def _rede_de_folhas(atividades, folhas_ids, deps, horas_dia_util):
     return g, folhas_de
 
 
+def _duracao(a, horas_dia_util):
+    """Dias úteis de duração. Marco (0 hora, começa e termina no mesmo dia) dura
+    0: contá-lo como 1 dia empurraria a rede inteira sem ninguém ter atrasado."""
+    horas = a.get("prazo_horas")
+    if horas is not None and float(horas) == 0 and a.get("dtini_prev") == a.get("dtfim_prev"):
+        return 0
+    return _dur_dias(horas, horas_dia_util)
+
+
 def _projetar_folhas(by_id, g, horas_dia_util, non_working, hoje):
     """Mesmas regras de relatorio_executivo._projetar_datas, mas sobre o grafo
     de folhas (com herança dos pais). Concluída = data real; em andamento com %
     = extrapola o ritmo; data fixada = plano; senão começa depois das
-    predecessoras (ou hoje, se o início previsto já passou)."""
+    predecessoras (ou hoje, se o início previsto já passou).
+
+    O Fim é o ÚLTIMO dia trabalhado, como no cronograma: a sucessora começa no
+    dia útil seguinte. Marco cai no dia em que a predecessora termina.
+
+    "origem" diz de onde saiu a data (concluida, ritmo, fixada, predecessora,
+    hoje, plano) e "definidoras" quais predecessoras a definiram; é o que
+    rota_explicacao.py usa para explicar a diferença em relação ao plano."""
     import math
-    inicio, fim = {}, {}
+    inicio, fim, origem, definidoras = {}, {}, {}, {}
     for n in nx.topological_sort(g):
         a = by_id[n]
         status, pct = a["status"], a.get("percentual_concluido") or 0
         ini_r, fim_r = _parse_data(a.get("dtini_real")), _parse_data(a.get("dtfim_real"))
         ini_p, fim_p = _parse_data(a.get("dtini_prev")), _parse_data(a.get("dtfim_prev"))
-        dur = _dur_dias(a.get("prazo_horas"), horas_dia_util)
+        dur = _duracao(a, horas_dia_util)
+        ate_o_fim = max(0, dur - 1)  # do primeiro ao último dia trabalhado
+        definidoras[n] = []
         if status in STATUS_FAMILIA_CONCLUIDA or pct >= 100:
             f = fim_r or fim_p or hoje
-            inicio[n], fim[n] = ini_r or ini_p or f, f
+            inicio[n], fim[n], origem[n] = ini_r or ini_p or f, f, "concluida"
             continue
         if status == "Em andamento" and pct > 0 and ini_r:
             ritmo = pct / max(1, dias_uteis_entre(ini_r, hoje, non_working))
             if ritmo > 0:
                 inicio[n] = ini_r
-                fim[n] = max(_business_day_offset(ini_r, non_working, math.ceil(100 / ritmo)), hoje)
+                fim[n] = max(_business_day_offset(ini_r, non_working, max(0, math.ceil(100 / ritmo) - 1)), hoje)
+                origem[n] = "ritmo"
                 continue
         if a.get("data_execucao_fixada") and ini_p and fim_p:
-            inicio[n], fim[n] = ini_r or ini_p, fim_p
+            inicio[n], fim[n], origem[n] = ini_r or ini_p, fim_p, "fixada"
             continue
         cands = []
         for pred, _, e in g.in_edges(n, data=True):
@@ -592,20 +611,24 @@ def _projetar_folhas(by_id, g, horas_dia_util, non_working, hoje):
                 continue
             tipo, lag = e["tipo"], e["lag"]
             if tipo == "SS":
-                cands.append(_business_day_offset(inicio[pred], non_working, lag))
+                c = _business_day_offset(inicio[pred], non_working, lag)
             elif tipo == "FF":
-                cands.append(fim[pred] + timedelta(days=lag) - timedelta(days=dur))
+                c = fim[pred] + timedelta(days=lag) - timedelta(days=ate_o_fim)
             elif tipo == "SF":
-                cands.append(inicio[pred] + timedelta(days=lag) - timedelta(days=dur))
+                c = inicio[pred] + timedelta(days=lag) - timedelta(days=ate_o_fim)
             else:
-                cands.append(_business_day_offset(fim[pred], non_working, lag))
+                c = _business_day_offset(fim[pred] + timedelta(days=1 if dur else 0), non_working, lag)
+            cands.append((c, pred))
         if not ini_r and ini_p and ini_p <= hoje and status in ("Não iniciada", "Bloqueada"):
-            cands.append(hoje)
-        base = ini_r or ini_p or hoje
-        ini = _business_day_offset(max(cands) if cands else base, non_working, 0)
+            cands.append((hoje, None))
+        base = max(c for c, _ in cands) if cands else (ini_r or ini_p or hoje)
+        definidoras[n] = [p for c, p in cands if c == base and p]
+        origem[n] = "predecessora" if definidoras[n] else "hoje" if cands else "plano"
+        ini = _business_day_offset(base, non_working, 0)
         restante = dur if not (status == "Em andamento" and pct > 0) else max(1, round(dur * (100 - pct) / 100))
-        inicio[n], fim[n] = ini, _business_day_offset(ini, non_working, restante)
-    return {n: {"inicio_proj": inicio[n], "fim_proj": fim[n]} for n in fim}
+        inicio[n], fim[n] = ini, _business_day_offset(ini, non_working, max(0, restante - 1))
+    return {n: {"inicio_proj": inicio[n], "fim_proj": fim[n], "origem": origem[n],
+                "definidoras": definidoras[n]} for n in fim}
 
 
 # ---------------------------------------------------------------- cálculo
@@ -737,7 +760,7 @@ def calcular(projeto_id, hoje=None):
     def idx(d):
         return dias_uteis_entre(hoje, d, non_working)
 
-    dur = {n: _dur_dias(by_id[n].get("prazo_horas"), horas_dia_util) for n in by_id}
+    dur = {n: _duracao(by_id[n], horas_dia_util) for n in by_id}
     dur[PRAZO] = 0
     ancestrais = nx.ancestors(g_virtual, PRAZO)
     sub = g_virtual.subgraph(ancestrais | {PRAZO})
@@ -766,7 +789,8 @@ def calcular(projeto_id, hoje=None):
     def folga_de(a):
         if _concluida(a) or a["id"] not in LF:
             return None
-        return LF[a["id"]] - idx(fim_proj(a))
+        # LF é o dia SEGUINTE ao último permitido; o Fim projetado é o último dia trabalhado
+        return LF[a["id"]] - 1 - idx(fim_proj(a))
 
     # ---------------------------------------------------- camada 1: portões
     sucessoras = {n: set(g.successors(n)) for n in g}
@@ -844,12 +868,9 @@ def calcular(projeto_id, hoje=None):
         rp["semaforo"] = semaforo(rp["folga_dias"]) if rp["total"] else "cinza"
 
     # data da atividade-alvo: o mais tarde entre o plano deslocado pelo atraso do
-    # portão mais tardio e a projeção das predecessoras dela mesma na rede. Um dia
-    # útil de diferença na projeção é arredondamento da duração, não atraso.
+    # portão mais tardio e a projeção das predecessoras dela mesma na rede.
     alvo_concluido = _concluida(alvo)
     alvo_proprio = fim_proj(alvo)
-    if not alvo_concluido and dias_uteis_entre(alvo_fim_plan, alvo_proprio, non_working) <= 1:
-        alvo_proprio = alvo_fim_plan
 
     def alvo_para(fechamento_portoes):
         if alvo_concluido or not fechamento_portoes:
@@ -952,10 +973,6 @@ def calcular(projeto_id, hoje=None):
     if alvo_concluido:
         alertas.append({"tipo": "config", "texto":
             f"A atividade-alvo ({_rotulo(alvo)}) já está concluída: a data mostrada é a real."})
-    elif alvo_proprio > alvo_fim_plan and alvo_rede == alvo_proprio:
-        alertas.append({"tipo": "rede", "texto":
-            "A data prevista vem das predecessoras da própria atividade-alvo no cronograma, que atrasam mais do que os "
-            "portões."})
     if alvo_sem_pred:
         alertas.append({"tipo": "rede", "texto":
             f"A atividade-alvo ({alvo.get('codigo_wbs')}) não tem predecessoras no cronograma. "
@@ -983,6 +1000,22 @@ def calcular(projeto_id, hoje=None):
     if fora:
         alertas.append({"tipo": "config", "texto":
             f"{len(fora)} atividade(s) em aberto antecedem o marco de corte pela rede mas não pertencem a nenhum portão."})
+
+    # --------------------------------------- por que difere do cronograma
+    ctx = rota_explicacao.Contexto(by_id, proj, non_working, hoje, lambda a: _duracao(a, horas_dia_util),
+                                   folhas_de, deps)
+    for rp in resultado_portoes:
+        rp["explicacao"] = rota_explicacao.explicar_portao(ctx, rp, [m for m in rp["_membros"] if not _concluida(m)])
+    aviso = rota_explicacao.aviso_fim_no_passado(
+        ctx, list(dict.fromkeys(m["id"] for rp in resultado_portoes for m in rp["_membros"] if not _concluida(m))))
+    if aviso:
+        alertas.append({"tipo": "dados", "texto": aviso})
+    explicacao = {
+        "rede": rota_explicacao.explicar_rede(
+            ctx, alvo, folhas_alvo, alvo_fim_plan, alvo_rede, alvo_proprio, alvo_concluido, gargalo, prazo_portoes),
+        "ritmo": None if alvo_concluido else rota_explicacao.explicar_ritmo(
+            ctx, alvo_fim_plan, alvo_rede, faixa_alvo, gargalo_ritmo, resultado_portoes, sem_previsao, prazo_portoes),
+    }
 
     for rp in resultado_portoes:
         rp.pop("_membros", None)
@@ -1017,6 +1050,7 @@ def calcular(projeto_id, hoje=None):
         "gargalo_rede": gargalo["chave"] if gargalo else None,
         "gargalo_ritmo": gargalo_ritmo["chave"] if gargalo_ritmo else None,
         "portoes": resultado_portoes,
+        "explicacao": explicacao,
         "alertas": alertas,
         "metodo": {
             "simulacoes": SIMULACOES,
