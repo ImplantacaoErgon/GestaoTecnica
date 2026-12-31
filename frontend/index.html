@@ -359,6 +359,10 @@
   .rf-linha{display:flex;justify-content:space-between;font-size:12px;color:var(--text-muted);margin-top:3px;gap:8px;}
   .rf-linha b{color:var(--text);font-family:'IBM Plex Mono';font-weight:600;}
   .rf-folga.vermelho{color:var(--danger);} .rf-folga.amarelo{color:var(--warn);} .rf-folga.verde{color:var(--ok);}
+  .rf-porque{background:var(--surface);border:1px solid var(--border);border-left:5px solid var(--accent);border-radius:12px;padding:12px 16px;margin-bottom:14px;font-size:13px;line-height:1.5;}
+  .rf-porque b{display:block;margin-bottom:4px;}
+  .rf-porque ul{margin:0;padding-left:18px;}
+  .rf-porque li{margin-top:3px;}
   .rf-alerta{background:var(--warn-soft);color:var(--warn);border-radius:8px;padding:8px 12px;font-size:12.5px;margin-bottom:6px;}
   .rf-estimativa{display:inline-block;background:var(--accent-soft);color:var(--accent-strong);border-radius:6px;padding:2px 8px;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;}
   .rf-motivo{display:inline-block;background:var(--surface-2);border-radius:6px;padding:1px 6px;font-size:11px;margin:1px 2px 1px 0;}
@@ -1385,11 +1389,13 @@
     </div>
     <div class="muted" id="rota-status" style="margin-bottom:10px;">Carregando…</div>
     <div class="rf-hero" id="rf-hero"></div>
+    <div id="rf-explicacao"></div>
     <div id="rf-alertas" style="margin-bottom:14px;"></div>
     <div class="rf-portoes" id="rf-portoes"></div>
     <div class="card" id="rf-detalhe" hidden>
       <h3 id="rf-detalhe-titulo">Atividades que travam o portão</h3>
       <div class="muted" style="font-size:12px;margin-bottom:8px;">Ordenadas por folga (dias úteis até o prazo dos portões; negativa = já não cabe), depois atraso, sem responsável e sem data.</div>
+      <div id="rf-detalhe-explicacao"></div>
       <div class="table-wrap" style="max-height:55vh;"><table>
         <thead><tr><th>Código</th><th>Atividade</th><th>Status</th><th>%</th><th>Fim previsto</th><th>Fim projetado</th><th>Folga (d.u.)</th><th>Atraso (dias)</th><th>Responsáveis</th><th>Por que trava</th></tr></thead>
         <tbody id="rf-detalhe-tbody"></tbody>
@@ -1399,7 +1405,8 @@
       <summary style="cursor:pointer;font-weight:700;">Como a previsão é calculada</summary>
       <div style="font-size:13px;line-height:1.55;margin-top:10px;">
         <p><b>Portões.</b> A atividade-alvo só pode acontecer com os pré-requisitos cumpridos. Cada portão reúne as atividades do cronograma cujo código WBS começa pelos prefixos configurados (abaixo). Só contam atividades sem filhas; atividades canceladas ficam de fora.</p>
-        <p><b>Previsão pela rede (cronograma).</b> Cada atividade em aberto é projetada a partir de hoje: concluída usa a data real; em andamento extrapola o ritmo do % lançado; não iniciada começa depois das predecessoras (ou hoje, se o início previsto já passou). Dependências ligadas a uma atividade-pai valem para as filhas dela. O fechamento de um portão é o maior fim projetado entre as suas atividades. Os portões precisam fechar antes do início do marco de corte (Go Live); se fecharem depois, a atividade-alvo é empurrada pelos mesmos dias úteis. Se as predecessoras da própria atividade-alvo atrasarem mais que os portões, vale a data delas. Quando o cronograma não liga um portão ao marco, o painel cria uma ligação virtual e avisa.</p>
+        <p><b>Previsão pela rede (cronograma).</b> Cada atividade em aberto é projetada a partir de hoje: concluída usa a data real; em andamento extrapola o ritmo do % lançado; não iniciada começa depois das predecessoras (ou hoje, se o início previsto já passou). Dependências ligadas a uma atividade-pai valem para as filhas dela. O fechamento de um portão é o maior fim projetado entre as suas atividades. Os portões precisam fechar antes do início do marco de corte (Go Live); se fecharem depois, a atividade-alvo é empurrada pelos mesmos dias úteis. Se as predecessoras da própria atividade-alvo atrasarem mais que os portões, vale a data delas. Quando o cronograma não liga um portão ao marco, o painel cria uma ligação virtual e avisa. Marcos (0 hora, início e fim no mesmo dia) não somam dias.</p>
+        <p><b>Por que a data difere do cronograma.</b> O texto abaixo das previsões é montado por regras fixas, sem IA: parte da atividade explicada, volta pela predecessora que definiu cada data e aponta onde cada dia de atraso nasceu.</p>
         <p><b>Folga.</b> Dias úteis entre o fechamento projetado e o prazo dos portões. Verde: folga confortável. Amarelo: abaixo do limite configurado. Vermelho: negativa, ou seja, não cabe mais no prazo. O portão com menor folga é o gargalo.</p>
         <p><b>Faixa pelo ritmo real.</b> Para cada portão, conta-se quantas atividades foram concluídas por semana nas últimas semanas e simulam-se milhares de futuros possíveis sorteando semanas desse histórico até zerar o que falta (método Monte Carlo de vazão). Otimista = 15% dos cenários terminam antes; provável = metade; pessimista = 85% terminam antes. Esse método ignora a estimativa de duração de cada tarefa e olha só o que o time de fato vem entregando. Ele trata todas as atividades como do mesmo tamanho e depende de % e data real estarem em dia.</p>
         <p><b>Janela mensal.</b> Só quando o alvo é a folha definitiva, que é mensal: se a data projetada passa da planejada, a próxima oportunidade real é a mesma data no(s) mês(es) seguinte(s).</p>
@@ -7211,6 +7218,11 @@ function rfFaixa(f){
   if(!f.provavel) return "sem data";
   return `${fmtDate(f.otimista)} · <b>${fmtDate(f.provavel)}</b> · ${fmtDate(f.pessimista)}`;
 }
+// texto montado por regras no backend (app/rota_explicacao.py), sem IA
+function rfPorque(e){
+  if(!e || !e.itens.length) return "";
+  return `<div class="rf-porque"><b>${esc(e.titulo)}</b><ul>${e.itens.map(t=>`<li>${esc(t)}</li>`).join("")}</ul></div>`;
+}
 async function renderRotaFolha(){
   if(!PROJETO) return;
   $("rota-status").textContent = "Calculando…";
@@ -7220,7 +7232,7 @@ async function renderRotaFolha(){
     // sem resultado: limpa a tela e ainda assim preenche a configuração, senão
     // não há como corrigir (o formulário vazio não passa na validação)
     ROTA_FOLHA = null; $("rota-status").textContent = e.message;
-    ["rf-hero","rf-alertas","rf-portoes"].forEach(id=>{ $(id).innerHTML = ""; });
+    ["rf-hero","rf-explicacao","rf-alertas","rf-portoes"].forEach(id=>{ $(id).innerHTML = ""; });
     $("rf-detalhe").hidden = true;
     try{
       const c = await api(`/rota-folha/config?projeto_id=${PROJETO.id}`);
@@ -7245,6 +7257,7 @@ async function renderRotaFolha(){
       ${a.probabilidade_no_prazo!=null ? `<div class="muted" style="font-size:12px;margin-top:4px;">Chance de cumprir ${fmtDate(a.fim_planejado)}: <b>${a.probabilidade_no_prazo}%</b></div>` : ""}</div>
     <div class="kpi"><div class="label">Gargalo</div><div style="font-size:15px;font-weight:700;margin-top:6px;">${garg ? esc(garg.nome) : "—"}</div>
       ${garg ? `<div class="muted" style="font-size:12px;">folga ${rfDias(garg.folga_dias)} · ${garg.abertas} atividades em aberto</div>` : ""}</div>`;
+  $("rf-explicacao").innerHTML = rfPorque(r.explicacao.rede) + rfPorque(r.explicacao.ritmo);
   $("rf-alertas").innerHTML = (r.alertas||[]).map(x=>`<div class="rf-alerta">⚠ ${esc(x.texto)}</div>`).join("");
   $("rf-portoes").innerHTML = r.portoes.map(p=>`
     <button type="button" class="rf-portao ${p.semaforo}${ROTA_FOLHA_SEL===p.chave?" sel":""}" data-chave="${esc(p.chave)}">
@@ -7272,6 +7285,7 @@ function rfSelecionar(chave, semRolar){
   document.querySelectorAll("#rf-portoes .rf-portao").forEach(el=>el.classList.toggle("sel", el.dataset.chave===chave));
   $("rf-detalhe").hidden = false;
   $("rf-detalhe-titulo").textContent = `${p.nome}: ${p.bloqueantes.length} atividade(s) em aberto`;
+  $("rf-detalhe-explicacao").innerHTML = rfPorque(p.explicacao);
   const fortes = new Set(["folga negativa","atrasada","bloqueada"]);
   $("rf-detalhe-tbody").innerHTML = p.bloqueantes.length ? p.bloqueantes.map(b=>`
     <tr><td class="mono">${esc(b.codigo_wbs||"—")}</td><td>${esc(b.nome)}</td><td>${esc(b.status)}</td><td class="mono">${b.percentual_concluido}%</td>
